@@ -1,0 +1,21 @@
+{
+  "name": "Offcut",
+  "short_name": "Offcut",
+  "description": "See what your leftover cloth can become.",
+  "start_url": "./#table",
+  "display": "standalone",
+  "background_color": "#0d5a48",
+  "theme_color": "#ffc9d6",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

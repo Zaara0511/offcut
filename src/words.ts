@@ -1,0 +1,16 @@
+// Small helpers for putting layouts into words.
+import { Order, Piece, partOf } from './data'
+import { garment } from './garments'
+
+/** "a, b and c" */
+export const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`)
+export const nameOf = (o: Order) => garment(o.garment).name
+/** Names the pieces that didn't fit, such as "the back and 2 × sleeve". */
+export function missing(off: Piece[], orders: Order[]) {
+  const count = new Map<string, number>()
+  for (const p of off) {
+    const name = partOf(p, orders).name.toLowerCase()
+    count.set(name, (count.get(name) ?? 0) + 1)
+  }
+  return list([...count].map(([name, n]) => (n > 1 ? `${n} × ${name}` : `the ${name}`)))
+}
