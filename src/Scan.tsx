@@ -381,7 +381,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
     else onCancel()
   }
   const hr = 9 * px,
-    touch = 20 * px
+    touch = 24 * px
 
   return (
     <div className="scan">
@@ -833,7 +833,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                       const q = edge[(i + 1) % edge.length],
                         m: Pt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
                       return (
-                        Math.hypot(p[0] - q[0], p[1] - q[1]) > 34 * px && (
+                        Math.hypot(p[0] - q[0], p[1] - q[1]) > 72 * px && (
                           <g
                             key={'m' + i}
                             className="dot"
@@ -844,7 +844,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                               hold(e, m, putPoint(i + 1))
                             }}
                           >
-                            <circle r={13 * px} fill="#0000" />
+                            <circle r={touch} fill="#0000" />
                             <circle r={4 * px} fill="#ffc9d6" stroke="#17231f" strokeWidth={px} />
                           </g>
                         )
@@ -860,12 +860,16 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                         transform={`translate(${p[0]} ${p[1]})`}
                         onFocus={() => setPick(i)}
                         onPointerDown={e => {
-                          setPick(i)
-                          hold(e, p, putPoint(i))
+                          // Touch areas can overlap where points are close, so take the nearest one.
+                          const c = at(e),
+                            far = (q: Pt) => Math.hypot(q[0] - c[0], q[1] - c[1]),
+                            n = edge.reduce((m, q, k) => (far(q) < far(edge[m]) ? k : m), i)
+                          setPick(n)
+                          hold(e, edge[n], putPoint(n))
                         }}
                         onKeyDown={e => keyMove(e, p, putPoint(i))}
                       >
-                        <circle r={16 * px} fill="#0000" />
+                        <circle r={touch} fill="#0000" />
                         <circle
                           r={7 * px}
                           fill={pick === i ? '#ffd02e' : '#fff'}

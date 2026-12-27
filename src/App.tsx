@@ -998,6 +998,8 @@ export default function App() {
         onPick={(id, name) => leave(() => goTo(id, name))}
         onStash={openPieces}
         onScan={() => leave(() => go('scan'))}
+        onPattern={() => leave(() => go('pattern'))}
+        onAbout={() => leave(() => go('about'))}
         home={() => leave(() => go('home'))}
       />
     )
@@ -1181,6 +1183,7 @@ export default function App() {
             key={cloth.id}
             {...{ cloth, board, stage, metres, used, rowsNeed, waiting, bad, offGrain, upside, status, troubleOf }}
             mine={lib.scraps.some(s => s.id === cloth.id)}
+            away={!!drag?.fresh && drag.moved}
             onEdit={id => edit(orders.find(o => o.id === id)!)}
             onAdd={addMore}
             onClear={clear}

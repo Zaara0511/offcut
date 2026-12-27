@@ -5,6 +5,7 @@ import { bounds, toPath } from './geometry'
 import { Status } from './layout'
 import { Stitching, Ways, WaysOut } from './Drawer'
 import { t, tn } from './i18n'
+import { Sheet } from './Sheet'
 import { nameOf, sizeOfOrder } from './words'
 
 export type Stage = 'plan' | 'thinking' | 'cutting' | 'cut'
@@ -31,6 +32,8 @@ type Props = {
   status: Record<string, Status>
   /** True for a scrap the tailor scanned, which can be deleted. */
   mine: boolean
+  /** A piece is being dragged out of the ticket. */
+  away: boolean
   troubleOf: (order: string) => Trouble
   onEdit: (order: string) => void
   onAdd: () => void
@@ -61,7 +64,19 @@ export default function Ticket(props: Props) {
   const saved = Math.round((rowsNeed - metres) * 100) / 100
   const rate = parseFloat(price)
   return (
-    <aside className="ticket" aria-label="Cutting ticket">
+    <Sheet
+      label={t('cut.title')}
+      open={waiting.length > 0}
+      away={props.away}
+      line={
+        <>
+          {waiting.length > 0 ? <Cross /> : orders.length > 0 && !bad && <Tick />}
+          <b>{orders.length ? orders.map(nameOf).join(', ') : t('ticket.none')}</b>
+          {orders.length > 0 &&
+            ` ${cloth.roll ? t('ticket.metres', { m: metres.toFixed(2) }) : t('ticket.used', { p: used })}`}
+        </>
+      }
+    >
       <h2>Cutting ticket</h2>
       {cloth.roll ? (
         <>
@@ -212,7 +227,7 @@ export default function Ticket(props: Props) {
             Delete this scrap
           </button>
         ))}
-    </aside>
+    </Sheet>
   )
 }
 

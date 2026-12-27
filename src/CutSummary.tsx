@@ -1,5 +1,6 @@
 import { Board, Cloth, partsOf } from './data'
 import { t, tn } from './i18n'
+import { Sheet } from './Sheet'
 import { Stage } from './Ticket'
 import { fullName, sizeOfOrder } from './words'
 
@@ -41,8 +42,8 @@ export function CutSummary({
     out = board.orders.filter(o => !whole.has(o.id)),
     done = stage === 'cut'
   return (
-    <aside className="ticket" aria-label={t('cut.title')}>
-      <h2>{t(done ? 'cut.done' : 'cut.check')}</h2>
+    <Sheet label={t('cut.title')} open={stage !== 'cutting'} line={<b>{t(done ? 'cut.done' : 'cut.check')}</b>}>
+      <h2 className="again">{t(done ? 'cut.done' : 'cut.check')}</h2>
       {going.length > 0 ? (
         <>
           <ul>
@@ -99,6 +100,6 @@ export function CutSummary({
         </button>
       )}
       <p className="draftnote">{t('draft')}</p>
-    </aside>
+    </Sheet>
   )
 }

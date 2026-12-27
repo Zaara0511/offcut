@@ -91,7 +91,13 @@ export default function Stash({
     [results, setResults] = useState<Record<string, Result | null>>({}),
     [left, setLeft] = useState(0)
   const line = useRef<HTMLUListElement>(null),
-    head = useRef<HTMLHeadingElement>(null)
+    head = useRef<HTMLHeadingElement>(null),
+    card = useRef<HTMLElement>(null),
+    [wide] = useState(() => matchMedia('(min-width: 900px)').matches)
+  // On phones the details are above the list, so bring them into view.
+  const showCard = () => {
+    if (!wide) requestAnimationFrame(() => card.current?.scrollIntoView({ block: 'center' }))
+  }
   const infoOf = (id: string): Info => SAMPLES[id] ?? lib.scraps.find(s => s.id === id) ?? {}
   useEffect(() => {
     prepareSaving()
@@ -421,16 +427,12 @@ export default function Stash({
             )}
           </p>
         )}
-        {wanted ? (
-          <details className="filters">
-            <summary>{t('match.filter')}</summary>
-            {filters}
-          </details>
-        ) : (
-          filters
-        )}
+        <details className="filters" open={!wanted && wide}>
+          <summary>{t('match.filter')}</summary>
+          {filters}
+        </details>
         {chosen && (
-          <section className="card">
+          <section className="card" ref={card}>
             <h3>{chosen.name}</h3>
             {(() => {
               const b = bounds(chosen.edge ?? chosen.poly)
@@ -541,8 +543,8 @@ export default function Stash({
             <button className="alt" onClick={onScan}>
               Scan a scrap
             </button>
-            <section className="backup">
-              <h3>Keep it safe</h3>
+            <details className="backup" open={wide}>
+              <summary>Keep it safe</summary>
               <p className="fine">
                 Your stash lives only in this browser. Save a backup now and then, or to move to another device.
               </p>
@@ -566,7 +568,7 @@ export default function Stash({
                   Bring back the samples
                 </button>
               )}
-            </section>
+            </details>
           </>
         )}
       </aside>
@@ -630,6 +632,7 @@ export default function Stash({
                   className={mode === 'match' && r === null ? 'no' : ''}
                   onClick={() => {
                     setPick(pick === c.id ? null : c.id)
+                    if (pick !== c.id) showCard()
                     setSure(false)
                   }}
                 >

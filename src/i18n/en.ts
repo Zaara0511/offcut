@@ -197,4 +197,15 @@ export const en = {
   'cut.cutting': 'Cutting',
   'cut.save': "Save what's left",
   'cut.back': 'Put pieces back',
+
+  // Header
+  'top.home': 'Offcut, home screen',
+  'top.home.short': 'Home',
+  'top.cloths': 'Choose the cloth',
+  'top.pieces': 'My cloth pieces',
+  'top.menu': 'Menu',
+  'top.sound.on': 'Sound is on',
+  'top.sound.off': 'Sound is off',
+  'ticket.used': '{p}% used',
+  'ticket.metres': '{m} m to buy',
 }
