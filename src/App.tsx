@@ -3,7 +3,7 @@ import gsap from 'gsap'
 import { Bolt, Fabrics, Scissors } from './art'
 import { Board, Order, Piece, newId, oneWayOf, partOf, partsOf, piecesFor, rollOf } from './data'
 import { ClothStep, WidthStep } from './ClothStep'
-import { GarmentList, SizeSheet, Unit, Ways } from './Drawer'
+import { GarmentList, SizeSheet, Ways } from './Drawer'
 import { Answer, Job } from './fits'
 import { Flow, before, useFlow } from './flow'
 import { Measures, garment, sizeOf } from './garments'
@@ -31,7 +31,9 @@ import { Menu } from './Menu'
 import { PieceTools } from './PieceTools'
 import Ticket, { Trouble } from './Ticket'
 import TopBar from './TopBar'
-import { list, missing, nameOf, sizeWord } from './words'
+import { clothName, garmentName, list, missing, nameOf, pieceName, sizeWord } from './words'
+import { useSettings } from './settings'
+import { rollWidth } from './units'
 import Print from './Print'
 import { settle as moveAside, leftovers } from './leftovers'
 import { crop } from './photo'
@@ -63,6 +65,7 @@ const without = (b: Board, id: string): Board => ({
 const areaOf = (o: Order) => partsOf(o).reduce((n, p) => n + p.area * p.qty, 0)
 
 export default function App() {
+  const { lang } = useSettings()
   const lib = useLibrary()
   const { cloth, board, boards, canUndo, canRedo, send } = useTable(lib.cloths)
   const at = useAt(),
@@ -91,7 +94,6 @@ export default function App() {
   const back = () => goBackTo(base.current)
   const { book, write: writeBook, keep, forget } = useBook()
   const [sel, setSel] = useState<string | null>(null)
-  const [unit, setUnit] = useState<Unit>('in')
   const [drag, setDrag] = useState<Drag | null>(null)
   const [settle, setSettle] = useState<{ id: string; dx: number; dy: number } | null>(null)
   const [stage, setStage] = useState<'plan' | 'thinking' | 'cutting' | 'cut'>('plan')
@@ -105,6 +107,8 @@ export default function App() {
     if (text) announce(text)
     else hideToast()
   }, [])
+  // A message in the old language would look out of place.
+  useEffect(() => setSay(''), [lang])
   /** Where the person was going when we stopped to ask about the unsaved leftover. */
   const [ask, setAsk] = useState<(() => void) | null>(null)
   const svg = useRef<SVGSVGElement>(null),
@@ -358,7 +362,7 @@ export default function App() {
       setStage('plan')
       setLive(null)
       if (!best) {
-        setSay('Stopped. Nothing was moved.')
+        setSay(t('say.stopped'))
         return
       }
       // Never swap a good hand-made layout for a worse one.
@@ -370,9 +374,9 @@ export default function App() {
             onGrain(s.piece, cloth, partOf(s.piece, orders).anyWay),
         )
       const mine = tidyNow ? nester(cloth, items, []).rate(pieces) : null,
-        tried = `Tried ${count.toLocaleString('en-IN')} layouts.`
+        tried = t('say.tried', { n: count.toLocaleString('en-IN') })
       if (mine && mine.value >= best.value - 0.02) {
-        setSay(`${tried} Yours is still the best.`)
+        setSay(`${tried} ${t('say.best')}`)
         return
       }
       const next = settleInto(pieces, best.spots),
@@ -380,10 +384,10 @@ export default function App() {
       save({ pieces: next })
       setSay(
         gone.length
-          ? `${tried} Still no room for ${missing(gone, orders)}.`
+          ? `${tried} ${t('say.noroom', { what: missing(gone, orders) })}`
           : cloth.roll
-            ? `${tried} This one needs ${toBuy(shapes(next, orders), cloth).toFixed(2)} m.`
-            : `${tried} Every piece fits.`,
+            ? `${tried} ${t('say.needs', { m: toBuy(shapes(next, orders), cloth).toFixed(2) })}`
+            : `${tried} ${t('say.allfit')}`,
       )
     }
     const stop = think(cloth, items, s => {
@@ -406,26 +410,26 @@ export default function App() {
     const c = oneWayOf(cloth.roll ? rollOf(board.width) : lib.cloths.find(q => q.id === cloth.id)!, on)
     save({ oneWay: on, pieces: on ? arrange(pieces, orders, c) : pieces })
     setSettle(null)
-    setSay(on ? 'Every piece now faces the same way as the print.' : 'Pieces can lie either way up again.')
+    setSay(t(on ? 'say.oneway' : 'say.eitherway'))
   }
   const drop = (o: Order) => {
     save(without(board, o.id))
     if (draft?.order.id === o.id) keepFlow({ draft: null })
     setSel(null)
-    setSay(`${nameOf(o)} removed. Undo brings it back.`)
+    setSay(t('say.removed', { name: nameOf(o) }))
   }
   const clear = () => {
     save({ orders: [], pieces: [] })
     setSel(null)
     setSettle(null)
-    setSay('Cloth cleared. Undo brings everything back.')
+    setSay(t('say.cleared'))
   }
   const dropPattern = (id: string) => {
     if (Object.values(boards).some(b => b.orders.some(o => o.garment === id))) {
-      setSay(`${garment(id).name} is still on a cloth. Remove it there first.`)
+      setSay(t('say.busy', { name: garmentName(id) }))
       return
     }
-    setSay(`${garment(id).name} deleted.`)
+    setSay(t('say.deleted', { name: garmentName(id) }))
     lib.dropPattern(id)
   }
   /** Keyboard route for a waiting piece: puts it in the middle of the cloth, ready for the arrow keys. */
@@ -435,12 +439,12 @@ export default function App() {
     const to = { ...p, ...at, rot: cloth.grain, on: true }
     put(to)
     setSel(to.id)
-    setSay(`${tell(to, check(outline(to, orders), to.id, cloth, shapes(pieces, orders)))} Move it with the arrow keys.`)
+    setSay(`${tell(to, check(outline(to, orders), to.id, cloth, shapes(pieces, orders)))} ${t('say.arrows')}`)
   }
   const width = (w: number) => {
     save({ width: w, pieces: arrange(pieces, orders, oneWayOf(rollOf(w), board.oneWay)) })
     setSettle(null)
-    setSay(`Laid out on ${w} inch cloth.`)
+    setSay(t('say.width', { w: rollWidth(w) }))
   }
 
   // ---- Dragging: one set of window listeners serves the ticket and the mat ----
@@ -460,14 +464,8 @@ export default function App() {
     })
   }
   const tell = (p: Piece, s: Status) => {
-    const n = partOf(p, orders).name
-    return s === 'ok'
-      ? `${n} pinned.`
-      : s === 'off'
-        ? `${n} hangs off the cloth.`
-        : s === 'flaw'
-          ? `${n} covers a ${cloth.flaws[0]?.kind ?? 'mark'}.`
-          : `${n} overlaps another piece.`
+    const kind = s === 'flaw' ? (cloth.flaws[0]?.kind ?? 'stain') : s
+    return t(`piece.${kind}`, { name: pieceName(p, orders) })
   }
   const inReach = (p: Piece): Piece => {
     const w = cloth.roll ? view.edge : view.w,
@@ -500,7 +498,7 @@ export default function App() {
         if (!d.fresh) {
           put({ ...d.piece, on: false })
           setSel(null)
-          setSay(`${partOf(d.piece, orders).name} set aside.`)
+          setSay(t('piece.aside', { name: pieceName(d.piece, orders) }))
         }
         return
       }
@@ -542,13 +540,13 @@ export default function App() {
     if (chosen) {
       put({ ...chosen, on: false })
       setSel(null)
-      setSay(`${partOf(chosen, orders).name} set aside.`)
+      setSay(t('piece.aside', { name: pieceName(chosen, orders) }))
     }
   }
   const rewind = (type: 'undo' | 'redo') => {
     send({ type })
     setSettle(null)
-    setSay(type === 'undo' ? 'Undone.' : 'Redone.')
+    setSay(t(type === 'undo' ? 'say.undone' : 'say.redone'))
   }
 
   useEffect(() => {
@@ -607,7 +605,7 @@ export default function App() {
     setSel(null)
     setSettle(null)
     setStage('cutting')
-    setSay('Cutting.')
+    setSay(t('say.cutting'))
     const s = blades.current!,
       each = Math.min(0.9, 6 / toCut.length),
       u = view.u
@@ -675,10 +673,11 @@ export default function App() {
       blades.current?.setAttribute('visibility', 'hidden')
     }
     setStage('plan')
-    setSay('Pieces are back on the cloth.')
+    setSay(t('say.uncut'))
   }
   function nameOfCloth(id: string) {
-    return id === 'roll' ? t('cloth.new') : lib.cloths.find(c => c.id === id)?.name
+    const c = lib.cloths.find(c => c.id === id)
+    return id === 'roll' ? t('cloth.new') : c && clothName(c)
   }
   const removeCloth = (id: string) => {
     const next = lib.cloths.find(c => c.id !== id)?.id ?? 'roll'
@@ -695,7 +694,9 @@ export default function App() {
       outs = toCut.map(s => s.o),
       from = lib.scraps.find(s => s.id === cloth.id),
       info = from ?? SAMPLES[cloth.id] ?? { colour: 'blue' },
-      stem = (cloth.roll ? `${list(cutting.map(nameOf))} cloth` : cloth.name).replace(/, leftover.*$/, '').slice(0, 24)
+      stem = (cloth.roll ? t('left.cloth', { what: list(cutting.map(nameOf)) }) : clothName(cloth))
+        .replace(/, (leftover|बचा हुआ).*$/, '')
+        .slice(0, 24)
     const lefts = leftovers(cloth, outs, cutMetres * 100).slice(0, 8),
       what = list(cutting.map(orderName)).slice(0, 80),
       now = Date.now()
@@ -704,7 +705,7 @@ export default function App() {
         const { go, edge, gaps } = moveAside(l, cloth.roll),
           s: MyScrap = {
             id: newId(),
-            name: `${stem}, leftover${lefts.length > 1 ? ` ${i + 1}` : ''}`,
+            name: `${t('left.name', { name: stem })}${lefts.length > 1 ? ` ${i + 1}` : ''}`,
             edge,
             gaps,
             flaws: cloth.flaws.filter(f => inside(f.at, l.edge)).map(f => ({ ...f, at: go(f.at) })),
@@ -752,7 +753,14 @@ export default function App() {
       go('pieces')
     }
     const ok = await kept,
-      hello = `${made.length ? `Saved ${made.length} ${made.length === 1 ? 'leftover' : 'leftovers'}.` : 'Nothing big enough was left to keep.'}${from ? ` ${from.name} is used up.` : ''}${left.length ? ` ${t('say.leftout', { what: list(left.map(nameOf)) })}` : ''}${ok ? '' : ' This browser is out of space, so they last only until you close the page.'}`
+      hello = [
+        made.length ? tn('say.leftovers', made.length) : t('say.noleft'),
+        from && t('say.usedup', { name: from.name }),
+        left.length > 0 && t('say.leftout', { what: list(left.map(nameOf)) }),
+        !ok && t('say.space'),
+      ]
+        .filter(Boolean)
+        .join(' ')
     if (then) {
       then()
       setSay(hello)
@@ -842,7 +850,7 @@ export default function App() {
         className={`mat ${stage}`}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
         role="group"
-        aria-label={`Cutting mat with ${cloth.name}`}
+        aria-label={t('mat.label', { cloth: clothName(cloth) })}
         onPointerDown={e => {
           if (!(e.target as Element).closest('.piece')) setSel(null)
         }}
@@ -901,6 +909,7 @@ export default function App() {
             key={p.id}
             p={p}
             part={partOf(p, seen.orders)}
+            name={pieceName(p, seen.orders)}
             world={o}
             u={view.u}
             grain={cloth.grain}
@@ -981,7 +990,7 @@ export default function App() {
             <svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">
               <path d="M2 6H198" />
             </svg>
-            {tries ? `Tried ${tries.toLocaleString('en-IN')} layouts` : 'Trying layouts'}
+            {tries ? t('tools.tried', { n: tries.toLocaleString('en-IN') }) : t('tools.trying')}
           </span>
         </p>
       ) : (
@@ -989,6 +998,17 @@ export default function App() {
       )}
     </main>
   )
+  /** What the Listen button says on this step. */
+  const aloud =
+    step === 'cloth'
+      ? t(flow === 'order' ? 'listen.match' : flow === 'new' ? 'listen.width' : 'listen.cloth')
+      : step === 'size' && flow !== 'order' && result !== undefined
+        ? `${t('listen.size')} ${t(result?.whole ? 'listen.size.yes' : 'listen.size.no')}`
+        : step === 'cut'
+          ? t(stage === 'cut' ? 'listen.cut.done' : 'listen.cut')
+          : step
+            ? t(`listen.${step}`)
+            : ''
   const screen = () => {
     const top = (
       <TopBar
@@ -1047,19 +1067,13 @@ export default function App() {
               kept = lib.addScraps([{ ...s, colour: colour || undefined, added: Date.now() }])
             goTo(s.id, s.name)
             setSay(
-              (await kept)
-                ? `${s.name} is on the table and saved in your stash.`
-                : `${s.name} is on the table, but this browser is out of space, so it lasts only until you close the page.`,
+              (await kept) ? t('say.saved', { name: s.name }) : `${t('say.cloth', { name: s.name })} ${t('say.space')}`,
             )
           }}
           onPattern={async p => {
             const kept = lib.putPattern(p)
             back()
-            setSay(
-              (await kept)
-                ? `${p.name} saved. Find it under Mine.`
-                : `${p.name} is ready under Mine, but this browser is out of space, so it lasts only until you close the page.`,
-            )
+            setSay(`${t('say.pattern', { name: p.name })}${(await kept) ? '' : ` ${t('say.space')}`}`)
           }}
         />
       )
@@ -1069,7 +1083,7 @@ export default function App() {
           head={
             <>
               {top}
-              <FlowSteps flow={flow} step={step} />
+              <FlowSteps flow={flow} step={step} say={aloud} />
             </>
           }
           order={draft.order}
@@ -1092,11 +1106,11 @@ export default function App() {
       return (
         <div className="app solo">
           {top}
-          <FlowSteps flow={flow} step={step} />
+          <FlowSteps flow={flow} step={step} say={aloud} />
           {flow === 'new' ? (
             <WidthStep width={board.width} onWidth={width} />
           ) : (
-            <ClothStep cloths={lib.cloths} current={cloth.id} onPick={c => goTo(c.id, c.name)} />
+            <ClothStep cloths={lib.cloths} current={cloth.id} onPick={c => goTo(c.id, clothName(c))} />
           )}
           <Bar onBack={goBack}>
             {flow === 'new' ? (
@@ -1110,8 +1124,8 @@ export default function App() {
                     {t('cloth.scan.another')}
                   </button>
                 )}
-                <button className="go" onClick={() => (own ? goTo(cloth.id, cloth.name) : go('scan'))}>
-                  {own ? t('cloth.use', { name: cloth.name }) : t('cloth.scan')}
+                <button className="go" onClick={() => (own ? goTo(cloth.id, clothName(cloth)) : go('scan'))}>
+                  {own ? t('cloth.use', { name: clothName(cloth) }) : t('cloth.scan')}
                 </button>
               </>
             )}
@@ -1131,7 +1145,7 @@ export default function App() {
     return (
       <div className={`app step-${step} ${matUp ? '' : 'solo'}`}>
         {top}
-        <FlowSteps flow={flow} step={step!} />
+        <FlowSteps flow={flow} step={step!} say={aloud} />
         {step === 'garment' && (
           <aside className="drawer" aria-label={t('garment.title')}>
             <GarmentList
@@ -1156,8 +1170,6 @@ export default function App() {
               metres={metres}
               ways={ways}
               placed={orders.some(o => o.id === draft.order.id)}
-              unit={unit}
-              setUnit={setUnit}
               book={book}
               onSize={size}
               onKeep={who => {
@@ -1196,10 +1208,10 @@ export default function App() {
               go('print')
             }}
             onDelete={() => {
-              const n = cloth.name
+              const name = clothName(cloth)
               removeCloth(cloth.id)
               go('home')
-              setSay(`${n} deleted.`)
+              setSay(t('say.deleted', { name }))
             }}
           />
         )}

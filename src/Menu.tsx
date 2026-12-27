@@ -43,7 +43,8 @@ export function Menu({
           className="menulist"
           onClick={e => {
             // Settings stay open so the change can be seen; actions close the list.
-            if ((e.target as Element).closest('button:not([data-stay])')) setOpen(false)
+            const at = e.target as Element
+            if (at.closest('button') && !at.closest('[data-stay]')) setOpen(false)
           }}
         >
           {children}

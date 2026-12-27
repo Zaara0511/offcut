@@ -1,6 +1,7 @@
 import { Fabrics, LeftoverArt, Logo, OrderArt, RollArt } from './art'
 import { Flow } from './flow'
 import { t } from './i18n'
+import { LangSwitch, Listen } from './Listen'
 
 type Props = {
   /** What was being made last time, for people coming back. */
@@ -26,9 +27,13 @@ export default function Home({ last, pieces, onStart, onPieces, onAbout }: Props
         <h1>
           <Logo />
         </h1>
+        <LangSwitch />
       </header>
       <main>
-        <h2>{t('home.title')}</h2>
+        <div className="headline">
+          <h2>{t('home.title')}</h2>
+          <Listen text={t('listen.home')} />
+        </div>
         {last && (
           <button className="cta last-work" onClick={last.go}>
             <b>{t('home.continue')}</b>

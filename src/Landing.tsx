@@ -20,14 +20,19 @@ import { innerPoint, place, toPath } from './geometry'
 import { arrange, shapes } from './layout'
 import race from './race.json'
 import scrapPhoto from './samples/scrap.jpg'
+import { t } from './i18n'
+import { LangSwitch } from './Listen'
+import { useSettings } from './settings'
 import { play, setSound, useSound } from './sound'
+import { rollWidth } from './units'
+import { partName, sizeWord } from './words'
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-const IDEAS: [string, string, string][] = [
-  ['jhabla', '3-6 mo', 'a baby top'],
-  ['tote', 'Mini', 'a tote bag'],
-  ['pouch', 'L', 'a zip pouch'],
-]
+const IDEAS = [
+  ['jhabla', '3-6 mo'],
+  ['tote', 'Mini'],
+  ['pouch', 'L'],
+] as const
 const cloth = SCRAPS[0],
   edge = toPath(cloth.poly)
 /** The edge of the marigold scrap in the sample photo, in photo pixels. */
@@ -37,6 +42,7 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
   const [pick, setPick] = useState(0),
     [auto, setAuto] = useState(!still),
     sound = useSound()
+  useSettings()
   const layouts = useMemo(
     () =>
       IDEAS.map(([g, size]) => {
@@ -51,15 +57,15 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
     page = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!auto) return
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       if (!document.hidden) setPick(p => (p + 1) % IDEAS.length)
     }, 3800)
-    return () => clearInterval(t)
+    return () => clearInterval(timer)
   }, [auto])
   // Pattern pieces flutter down onto the cloth, then the pins drop.
   useLayoutEffect(() => {
     if (still || !pieces.current) return
-    const t = gsap
+    const tl = gsap
       .timeline()
       .from(pieces.current.querySelectorAll('.fall'), {
         y: -34,
@@ -77,7 +83,7 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
         '-=.15',
       )
     return () => {
-      t.progress(1).kill()
+      tl.progress(1).kill()
     }
   }, [pick])
   useLayoutEffect(() => {
@@ -108,14 +114,15 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
     setPick(i)
     play('pin')
   }
-  const { o, s } = layouts[pick]
+  const { o, s } = layouts[pick],
+    what = t(`land.${IDEAS[pick][0]}`)
   const Start = () => (
     <>
       <button className="cta" onClick={() => go('home')}>
-        Start
+        {t('land.start')}
       </button>
       <button className="cta two" onClick={() => go('scan')}>
-        Scan your own cloth
+        {t('land.scan')}
       </button>
     </>
   )
@@ -127,43 +134,36 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
       </div>
       <header className="top">
         <button className="skip" onClick={() => go('home')}>
-          Skip to the app
+          {t('land.skip')}
         </button>
         <Logo />
+        <LangSwitch />
         <button
           className="soundbtn"
           aria-pressed={sound}
-          aria-label="Sound"
-          title={sound ? 'Sound is on' : 'Sound is off'}
+          aria-label={t('land.sound')}
+          title={t(sound ? 'top.sound.on' : 'top.sound.off')}
           onClick={() => setSound(!sound)}
         >
           <Speaker on={sound} />
         </button>
         <button className="cta small" onClick={() => go('home')}>
-          Start
+          {t('land.start')}
         </button>
       </header>
       <main>
         <section className="hero2">
           <div className="words">
             <h1>
-              This scrap can be <span key={pick}>{IDEAS[pick][2]}</span>
+              {t('land.can')} <span key={pick}>{what}</span>
             </h1>
-            <p>
-              Offcut measures leftover cloth from a photo, finds what it can become, and shows a tailor exactly where to
-              cut.
-            </p>
+            <p>{t('land.lead')}</p>
             <div className="ctas">
               <Start />
             </div>
           </div>
           <div className="scene">
-            <svg
-              className="big"
-              viewBox="2 2 92 76"
-              role="img"
-              aria-label={`A fabric scrap with the pattern pieces for ${IDEAS[pick][2]} laid on it`}
-            >
+            <svg className="big" viewBox="2 2 92 76" role="img" aria-label={t('land.alt.hero', { what })}>
               <Fabrics cloths={[]} />
               <path d={edge} fill="#062d25" transform="translate(1.6 2.2)" />
               <path d={edge} fill="url(#print)" />
@@ -192,9 +192,10 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
                 {s.map(q => {
                   const p = partOf(q.piece, [o]),
                     m = innerPoint(q.o),
+                    name = partName(o, p.name),
                     size = Math.min(
                       2.6,
-                      ((Math.max(...q.o.map(v => v[0])) - Math.min(...q.o.map(v => v[0]))) / p.name.length) * 1.4,
+                      ((Math.max(...q.o.map(v => v[0])) - Math.min(...q.o.map(v => v[0]))) / name.length) * 1.4,
                     )
                   return (
                     <g key={q.piece.id}>
@@ -209,7 +210,7 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
                         />
                         <path d={toPath(place(p.stitch, q.piece))} fill="none" stroke="#c9a693" strokeWidth=".18" />
                         <text x={m[0]} y={m[1] + 1} fontSize={size} fontWeight="700" textAnchor="middle" fill="#17231f">
-                          {p.name}
+                          {name}
                         </text>
                       </g>
                       <g transform={`translate(${m[0] - 0.8} ${m[1] - (size > 2 ? 5 : 2.4)})`}>
@@ -222,11 +223,11 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
                 })}
               </g>
             </svg>
-            <div className="choose" role="group" aria-label="See what else it can be">
-              {IDEAS.map(([g, , t], i) => (
+            <div className="choose" role="group" aria-label={t('land.else')}>
+              {IDEAS.map(([g], i) => (
                 <button key={g} aria-pressed={i === pick} onClick={() => choose(i)}>
                   <GarmentIcon id={g} />
-                  {t[0].toUpperCase() + t.slice(1)}
+                  {t(`land.${g}`)[0].toUpperCase() + t(`land.${g}`).slice(1)}
                 </button>
               ))}
             </div>
@@ -255,15 +256,11 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
         </section>
 
         <section className="how2 pinkband">
-          <h2>From scrap to cut pieces in four steps</h2>
+          <h2>{t('land.how')}</h2>
           <ol>
             <li>
               <figure>
-                <svg
-                  viewBox="0 0 1400 1050"
-                  role="img"
-                  aria-label="A photo of orange printed cloth beside a sheet of A4 paper, with a chalk line traced around the cloth"
-                >
+                <svg viewBox="0 0 1400 1050" role="img" aria-label={t('land.1.alt')}>
                   <image href={scrapPhoto} width="1400" height="1050" />
                   <path d={TRACED} fill="none" stroke="#17231f" strokeWidth="20" opacity=".5" />
                   <path
@@ -276,16 +273,12 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
                   />
                 </svg>
               </figure>
-              <h3>Photograph it</h3>
-              <p>Lay the cloth beside a sheet of A4. The app corrects the angle and works out its true size.</p>
+              <h3>{t('land.1')}</h3>
+              <p>{t('land.1.how')}</p>
             </li>
             <li>
               <figure className="grn">
-                <svg
-                  viewBox="0 0 280 210"
-                  role="img"
-                  aria-label="Three things the scrap can make: a tote bag, a baby top and a zip pouch"
-                >
+                <svg viewBox="0 0 280 210" role="img" aria-label={t('land.2.alt')}>
                   {['tote', 'jhabla', 'pouch'].map((g, i) => (
                     <g key={g} transform={`translate(34 ${20 + i * 60})`}>
                       <rect width="212" height="52" fill="#ffd02e" />
@@ -293,23 +286,27 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
                         <GarmentIcon id={g} />
                       </g>
                       <text x="66" y="24" fontSize="17" fontWeight="700" fill="#17231f">
-                        {['Tote bag', 'Baby top (jhabla)', 'Zip pouch'][i]}
+                        {[t('g.tote'), t('land.2.baby'), t('g.pouch')][i]}
                       </text>
                       <text x="66" y="42" fontSize="14" fill="#17231f">
-                        {['Every piece fits', 'Up to 6-12 months', 'Up to size L'][i]}
+                        {
+                          [
+                            t('land.2.whole'),
+                            t('land.2.upto', { size: sizeWord('6-12 mo') }),
+                            t('land.2.upto', { size: t('pdf.size', { size: 'L' }) }),
+                          ][i]
+                        }
                       </text>
                     </g>
                   ))}
                 </svg>
               </figure>
-              <h3>See what it can be</h3>
-              <p>
-                It tries {GARMENTS.length} kinds of garment and bag in every size, and tells you which ones fit whole.
-              </p>
+              <h3>{t('land.2')}</h3>
+              <p>{t('land.2.how', { n: GARMENTS.length })}</p>
             </li>
             <li>
               <figure className="grn">
-                <svg viewBox="0 0 280 210" role="img" aria-label="A paper pattern spread across six printed pages">
+                <svg viewBox="0 0 280 210" role="img" aria-label={t('land.3.alt')}>
                   {[0, 1, 2, 3, 4, 5].map(i => (
                     <g key={i}>
                       <rect
@@ -338,12 +335,12 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
                   />
                 </svg>
               </figure>
-              <h3>Print and cut</h3>
-              <p>Print the pattern full size on ordinary A4, or chalk it straight on from the measurements.</p>
+              <h3>{t('land.3')}</h3>
+              <p>{t('land.3.how')}</p>
             </li>
             <li>
               <figure className="grn">
-                <svg viewBox="0 0 280 210" role="img" aria-label="Three scraps hanging on a clothesline">
+                <svg viewBox="0 0 280 210" role="img" aria-label={t('land.4.alt')}>
                   <path d="M0 40Q140 58 280 40" fill="none" stroke="#e8d9b8" strokeWidth="4" />
                   {SCRAPS.map((c, i) => (
                     <g key={c.id} transform={`translate(${8 + i * 92} ${50 + (i === 1 ? 6 : 0)})`}>
@@ -371,30 +368,32 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
                   ))}
                 </svg>
               </figure>
-              <h3>Keep what's left</h3>
-              <p>The new, smaller leftover goes back on the line, ready for the next order.</p>
+              <h3>{t('land.4')}</h3>
+              <p>{t('land.4.how')}</p>
             </li>
           </ol>
         </section>
 
         <section className="race">
           <div>
-            <h2>The same clothes, from less cloth</h2>
-            <p>A medium kurti and salwar, on cloth 44 inches wide. Both layouts are drawn to the same scale.</p>
+            <h2>{t('land.race')}</h2>
+            <p>{t('land.race.how', { w: rollWidth(44) })}</p>
           </div>
           {[
-            ['Laid in straight rows', race.rows, race.plain],
-            ['Laid by Offcut', race.smart, race.layout],
-          ].map(([t, n, l], i) => (
+            [t('land.race.rows'), race.rows, race.plain],
+            [t('land.race.ours'), race.smart, race.layout],
+          ].map(([name, n, l], i) => (
             <figure key={i} className={i ? 'ours' : ''}>
               <figcaption>
-                <span>{t as string}</span>
-                <b>{((n as number) / 100).toFixed(2)} m</b>
+                <span>{name as string}</span>
+                <b>
+                  {((n as number) / 100).toFixed(2)} {t('unit.m')}
+                </b>
               </figcaption>
               <svg
                 viewBox={`-2 -2 ${race.rows + 6} ${race.width + 6}`}
                 role="img"
-                aria-label={`${t}, ${((n as number) / 100).toFixed(2)} metres`}
+                aria-label={`${name}, ${((n as number) / 100).toFixed(2)} ${t('unit.m')}`}
               >
                 <rect x="2" y="3" width={n as number} height={race.width} fill="#062d25" />
                 <rect width={n as number} height={race.width} fill="url(#dot)" />
@@ -420,7 +419,7 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
                       textAnchor="middle"
                       fill="#ffd02e"
                     >
-                      {((race.rows - (n as number)) / 100).toFixed(2)} m
+                      {((race.rows - (n as number)) / 100).toFixed(2)} {t('unit.m')}
                     </text>
                     <text
                       x={((n as number) + race.rows) / 2 + 1.5}
@@ -429,41 +428,37 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
                       textAnchor="middle"
                       fill="#fff"
                     >
-                      saved
+                      {t('land.race.saved')}
                     </text>
                   </g>
                 )}
               </svg>
             </figure>
           ))}
-          <p className="fineprint">
-            Straight rows means each piece in its own box, a simple yardstick rather than a skilled tailor's layout.
-            Across 15 garment sets, Offcut used 16% less cloth than straight rows. This example comes from a longer
-            search than the app's usual six seconds.
-          </p>
+          <p className="fineprint">{t('land.race.fine')}</p>
         </section>
 
         <section className="facts pinkband">
-          <h2>Made for a real workshop</h2>
+          <h2>{t('land.facts')}</h2>
           <ul>
             <li>
-              <b>Your measurements</b>Start from S, M or L, then change any size in inches or centimetres. Save them for
-              each customer.
+              <b>{t('land.f1')}</b>
+              {t('land.f1.how')}
             </li>
             <li>
-              <b>Your patterns</b>Photograph a paper pattern and it joins your drawer, ready to resize.
+              <b>{t('land.f2')}</b>
+              {t('land.f2.how')}
             </li>
             <li>
-              <b>Your phone</b>Photos are measured on the device and never uploaded. There's no account and no AI bill.
+              <b>{t('land.f3')}</b>
+              {t('land.f3.how')}
             </li>
           </ul>
-          <p className="fineprint">
-            The built-in patterns are drafts. Test on spare cloth before cutting a customer's fabric.
-          </p>
+          <p className="fineprint">{t('land.draft')}</p>
         </section>
 
         <section className="last">
-          <h2>What's in your scrap pile?</h2>
+          <h2>{t('land.last')}</h2>
           <div className="ctas">
             <Start />
           </div>
@@ -474,8 +469,8 @@ export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
       </main>
       {(ABOUT.name || ABOUT.code) && (
         <footer className="foot">
-          {ABOUT.name && <span>Made by {ABOUT.name}</span>}
-          {ABOUT.code && <a href={ABOUT.code}>See the code</a>}
+          {ABOUT.name && <span>{t('land.by', { name: ABOUT.name })}</span>}
+          {ABOUT.code && <a href={ABOUT.code}>{t('land.code')}</a>}
         </footer>
       )}
     </div>

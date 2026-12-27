@@ -13,6 +13,12 @@ Each of these had more than one reasonable answer. The simple, safe one was chos
 | Baby top and frock open at the back | A closed neckline small enough to look right is too small for a child's head. |
 | Sleeves are solved from the armhole | Independent formulas drifted apart by up to 33% between sizes. |
 | Patterns are labelled as drafts everywhere | No tailor has sewn them yet, and cloth costs money. |
+| The home screen opens first, for everyone | New users see three plain choices. The page that explains Offcut is one tap away, at `#about`. |
+| Tapping a garment never adds it | People tap to look. Only "Place on cloth" changes the cloth. |
+| Garments that don't fit are left out of a cut | Cutting half a garment by accident wastes cloth. A tick box allows it on purpose. |
+| Fit checks run in a background worker | Trying every garment in every size takes a few seconds, and the page must stay quick. |
+| New cloth is always in metres | Shops sell it by the metre. Every other length follows the inch or cm setting. |
+| Names are translated on screen, never in saved data | Old data keeps working, and the language can change at any time. |
 | Sound is off until asked for | Unexpected noise is rude. |
 | Fonts come from Google Fonts | Smaller page. Without a connection, the page falls back to plain fonts and still works. |
 | No offline app mode yet | A cached old version could hide fixes. The page already runs without a connection once open. |

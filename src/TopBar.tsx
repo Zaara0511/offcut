@@ -6,6 +6,8 @@ import { SAMPLES } from './library'
 import { Menu } from './Menu'
 import { setSound, useSound } from './sound'
 import { clothPath } from './Stash'
+import { clothName } from './words'
+import { LangSwitch, UnitSwitch } from './Listen'
 
 type Props = {
   cloths: Cloth[]
@@ -35,7 +37,7 @@ export default function TopBar({ cloths, current, busy, onPick, onStash, onScan,
             .filter((s, i, a) => i >= a.length - 4 || s.id === current)
             .map(s => {
               const b = bounds(s.edge ?? s.poly),
-                name = s.id in SAMPLES ? `${s.name}, ${t('sample')}` : s.name
+                name = s.id in SAMPLES ? `${clothName(s)}, ${t('sample')}` : clothName(s)
               return (
                 <button
                   key={s.id}
@@ -43,7 +45,7 @@ export default function TopBar({ cloths, current, busy, onPick, onStash, onScan,
                   aria-label={name}
                   title={name}
                   disabled={busy}
-                  onClick={() => onPick(s.id, s.name)}
+                  onClick={() => onPick(s.id, clothName(s))}
                 >
                   <svg viewBox={`${b.x0 - 2} ${b.y0 - 2} ${b.x1 - b.x0 + 4} ${b.y1 - b.y0 + 4}`}>
                     <path
@@ -73,6 +75,9 @@ export default function TopBar({ cloths, current, busy, onPick, onStash, onScan,
           {t('top.pieces')}
         </button>
       </div>
+      <div className="wide">
+        <LangSwitch />
+      </div>
       <Menu
         className="mainmenu"
         name={t('top.menu')}
@@ -100,6 +105,10 @@ export default function TopBar({ cloths, current, busy, onPick, onStash, onScan,
         <button disabled={busy} onClick={onAbout}>
           {t('home.about')}
         </button>
+        <div className="choices" data-stay>
+          <LangSwitch />
+          <UnitSwitch />
+        </div>
       </Menu>
     </header>
   )

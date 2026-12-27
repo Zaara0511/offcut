@@ -4,12 +4,15 @@ import { Pin } from './art'
 import { Piece } from './data'
 import { Pt, bounds, innerPoint, inside, toPath } from './geometry'
 import { Part } from './garments'
+import { t } from './i18n'
 import { Status } from './layout'
 
 /** u = one hundredth of the visible mat width, so pins and labels stay the same size on screen. */
 type Props = {
   p: Piece
   part: Part
+  /** What the piece is called, in the chosen language. */
+  name: string
   world: Pt[]
   u: number
   grain: number
@@ -22,16 +25,11 @@ type Props = {
   onDown: (e: React.PointerEvent) => void
   onFocus: () => void
 }
-const WORDS: Record<Status, string> = {
-  ok: 'fits',
-  off: 'hangs off the cloth',
-  overlap: 'overlaps another piece',
-  flaw: 'covers the damaged spot',
-}
 
 export function PieceView({
   p,
   part,
+  name,
   world,
   u,
   grain,
@@ -50,7 +48,7 @@ export function PieceView({
     mid = innerPoint(world),
     b = bounds(world),
     pinned = status === 'ok' && !held
-  const roomy = b.x1 - b.x0 > part.name.length * 1.15 * u && b.y1 - b.y0 > 3 * u
+  const roomy = b.x1 - b.x0 > name.length * 1.15 * u && b.y1 - b.y0 > 3 * u
   const spots: Pt[] = [
     [mid[0] - u, mid[1] - 5.2 * u],
     [mid[0] - 5.3 * u, mid[1] - 2.9 * u],
@@ -71,19 +69,19 @@ export function PieceView({
   // A near miss slides into its corrected position.
   useLayoutEffect(() => {
     if (!from) return
-    const t = gsap.fromTo(
+    const tween = gsap.fromTo(
       slide.current,
       { x: from.dx, y: from.dy },
       { x: 0, y: 0, duration: 0.35, ease: 'back.out(2)' },
     )
     return () => {
-      t.progress(1).kill()
+      tween.progress(1).kill()
     }
   }, [from])
   // The pin drops each time a piece comes to rest somewhere it can be cut.
   useLayoutEffect(() => {
     if (!pinned || !pin.current) return
-    const t = gsap.from(pin.current, {
+    const tween = gsap.from(pin.current, {
       y: -14,
       opacity: 0,
       duration: 0.32,
@@ -91,7 +89,7 @@ export function PieceView({
       delay: Math.min(order, 10) * 0.035,
     })
     return () => {
-      t.progress(1).kill()
+      tween.progress(1).kill()
     }
   }, [pinned])
 
@@ -102,7 +100,7 @@ export function PieceView({
       tabIndex={0}
       role="button"
       aria-pressed={selected}
-      aria-label={`${part.name}, ${WORDS[status]}`}
+      aria-label={`${name}, ${t(`status.${status}`)}`}
       onPointerDown={onDown}
       onFocus={onFocus}
     >
@@ -116,8 +114,8 @@ export function PieceView({
           <g className="turn" style={{ transform: `rotate(${p.rot}deg) scaleX(${p.flip ? -1 : 1})` }}>
             <path className="paper" d={d} />
             <path className="stitch" d={toPath(part.stitch)} />
-            {part.darts.map((t, i) => (
-              <path key={i} className="dart" d={'M' + t.map(v => v.join(' ')).join('L')} />
+            {part.darts.map((l, i) => (
+              <path key={i} className="dart" d={'M' + l.map(v => v.join(' ')).join('L')} />
             ))}
           </g>
         </g>
@@ -129,7 +127,7 @@ export function PieceView({
         )}
         {roomy && (
           <text x={mid[0]} y={mid[1] + 0.7 * u} style={{ fontSize: `${2.05 * u}px` }}>
-            {part.name}
+            {name}
           </text>
         )}
         {pinned && pinAt && (

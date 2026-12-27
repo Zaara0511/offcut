@@ -4,6 +4,8 @@ import { bounds } from './geometry'
 import { t } from './i18n'
 import { SAMPLES } from './library'
 import { clothPath } from './Stash'
+import { rollWidth } from './units'
+import { clothName, clothSize } from './words'
 
 const Card = ({ c, on, onPick }: { c: Cloth; on: boolean; onPick: () => void }) => {
   const b = bounds(c.edge ?? c.poly)
@@ -14,8 +16,8 @@ const Card = ({ c, on, onPick }: { c: Cloth; on: boolean; onPick: () => void }) 
           <path d={clothPath(c)} fillRule="evenodd" fill="#062d25" transform="translate(1.4 1.8)" />
           <path d={clothPath(c)} fillRule="evenodd" fill={`url(#${c.fabric})`} />
         </svg>
-        <b>{c.name}</b>
-        <span>{t('cloth.size', { w: Math.round(b.x1 - b.x0), h: Math.round(b.y1 - b.y0) })}</span>
+        <b>{clothName(c)}</b>
+        <span>{clothSize(c)}</span>
         {c.id in SAMPLES && <em>{t('sample')}</em>}
       </button>
     </li>
@@ -67,7 +69,7 @@ export function ClothStep({
 export const WidthStep = ({ width, onWidth }: { width: number; onWidth: (inches: number) => void }) => (
   <section className="page">
     <h2>{t('width.title')}</h2>
-    <p>{t('width.hint')}</p>
+    <p>{t('width.hint', { w: rollWidth(44) })}</p>
     <div className="rolls" role="group" aria-label={t('width.title')}>
       {WIDTHS.map(w => (
         <button key={w} aria-pressed={w === width} onClick={() => onWidth(w)}>
@@ -78,7 +80,7 @@ export const WidthStep = ({ width, onWidth }: { width: number; onWidth: (inches:
               <rect x="48" y={30.5 - w / 2} width="8" height={w / 2 + 3} rx="1.5" fill="#8a6442" />
             </g>
           </svg>
-          <b>{t('width.inches', { n: w })}</b>
+          <b>{rollWidth(w)}</b>
         </button>
       ))}
     </div>

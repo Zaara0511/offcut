@@ -2,7 +2,7 @@ import { Board, Cloth, partsOf } from './data'
 import { t, tn } from './i18n'
 import { Sheet } from './Sheet'
 import { Stage } from './Ticket'
-import { fullName, sizeOfOrder } from './words'
+import { clothName, fullName, sizeOfOrder } from './words'
 
 type Props = {
   board: Board
@@ -63,7 +63,7 @@ export function CutSummary({
           <p>
             {cloth.roll
               ? t('cut.metres', { m: metres.toFixed(2), n: count })
-              : t('cut.used', { p: used, cloth: cloth.name, n: count })}
+              : t('cut.used', { p: used, cloth: clothName(cloth), n: count })}
           </p>
         </>
       ) : (

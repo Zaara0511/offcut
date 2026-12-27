@@ -6,7 +6,8 @@ import { Status } from './layout'
 import { Stitching, Ways, WaysOut } from './Drawer'
 import { t, tn } from './i18n'
 import { Sheet } from './Sheet'
-import { nameOf, sizeOfOrder } from './words'
+import { rollWidth, size2 } from './units'
+import { clothName, nameOf, pieceName, sizeOfOrder } from './words'
 
 export type Stage = 'plan' | 'thinking' | 'cutting' | 'cut'
 /** Why a garment isn't all on the cloth, and what can be done about it. */
@@ -77,44 +78,44 @@ export default function Ticket(props: Props) {
         </>
       }
     >
-      <h2>Cutting ticket</h2>
+      <h2>{t('cut.title')}</h2>
       {cloth.roll ? (
         <>
-          <div className="widths" role="group" aria-label="Cloth width in inches">
+          <div className="widths" role="group" aria-label={t('ticket.width')}>
             {WIDTHS.map(w => (
               <button key={w} aria-pressed={w === board.width} disabled={!plan} onClick={() => props.onWidth(w)}>
-                {w}″
+                {rollWidth(w)}
               </button>
             ))}
-            <span>wide</span>
+            <span>{t('ticket.wide')}</span>
           </div>
           <b className="pct">
             {metres.toFixed(2)}
-            <small> m</small>
+            <small> {t('unit.m')}</small>
           </b>
-          <p>{metres ? `to buy, ${used}% of it used` : 'to buy so far'}</p>
+          <p>{metres ? t('ticket.buy', { p: used }) : t('ticket.buy.none')}</p>
           {metres > 0 && !waiting.length && !bad && rowsNeed > 0 && (
             <div className="versus">
               <div>
                 <i style={{ width: `${(rowsNeed / Math.max(rowsNeed, metres)) * 100}%` }} />
-                <span>Simple rows {rowsNeed.toFixed(2)} m</span>
+                <span>{t('ticket.rows', { m: rowsNeed.toFixed(2) })}</span>
               </div>
               <div>
                 <i className="ours" style={{ width: `${(metres / Math.max(rowsNeed, metres)) * 100}%` }} />
-                <span>This layout {metres.toFixed(2)} m</span>
+                <span>{t('ticket.this', { m: metres.toFixed(2) })}</span>
               </div>
               <p>
                 {saved > 0 ? (
                   <b>
-                    Saves {saved.toFixed(2)} m
-                    {rate > 0 ? `, about ₹${Math.round(saved * rate).toLocaleString('en-IN')}` : ''}
+                    {t('ticket.saves', { m: saved.toFixed(2) })}
+                    {rate > 0 && `, ${t('ticket.about', { n: Math.round(saved * rate).toLocaleString('en-IN') })}`}
                   </b>
                 ) : (
-                  'No saving yet. Try Arrange for me.'
+                  t('ticket.nosave')
                 )}
               </p>
               <label className="price">
-                Cloth price, ₹ a metre
+                {t('ticket.price')}
                 <input
                   inputMode="numeric"
                   value={price}
@@ -137,10 +138,10 @@ export default function Ticket(props: Props) {
       ) : (
         <>
           <p>
-            {cloth.name}, {Math.round(box.x1 - box.x0)} × {Math.round(box.y1 - box.y0)} cm
+            {clothName(cloth)}, {size2(box.x1 - box.x0, box.y1 - box.y0)}
           </p>
           <b className="pct">{used}%</b>
-          <p>of this scrap used</p>
+          <p>{t('ticket.scrapused')}</p>
         </>
       )}
       <ul>
@@ -191,18 +192,10 @@ export default function Ticket(props: Props) {
           disabled={!plan}
           onChange={e => props.onFacing(e.target.checked)}
         />
-        Print has a right way up
+        {t('ticket.oneway')}
       </label>
-      {upside > 0 && (
-        <p className="warn">
-          {upside} {upside === 1 ? 'piece is' : 'pieces are'} not facing the way of the print
-        </p>
-      )}
-      {offGrain > 0 && (
-        <p className="warn">
-          {offGrain} {offGrain === 1 ? 'piece is' : 'pieces are'} off the grain and may hang badly
-        </p>
-      )}
+      {upside > 0 && <p className="warn">{tn('ticket.upside', upside)}</p>}
+      {offGrain > 0 && <p className="warn">{tn('ticket.grain', offGrain)}</p>}
       {orders.length > 0 && (
         <button className="alt print" disabled={!plan} onClick={props.onPrint}>
           {t('print.title')}
@@ -218,13 +211,13 @@ export default function Ticket(props: Props) {
         plan &&
         (sure ? (
           <div className="sure">
-            <span>Delete this scrap?</span>
-            <button onClick={props.onDelete}>Delete</button>
-            <button onClick={() => setSure(false)}>Keep</button>
+            <span>{t('sure.del')}</span>
+            <button onClick={props.onDelete}>{t('delete')}</button>
+            <button onClick={() => setSure(false)}>{t('keep')}</button>
           </div>
         ) : (
           <button className="clear" onClick={() => setSure(true)}>
-            Delete this scrap
+            {t('pieces.del')}
           </button>
         ))}
     </Sheet>
@@ -299,7 +292,7 @@ function TooBig({
                   transform={p.flip ? 'scale(-1 1)' : undefined}
                 />
               </svg>
-              {partOf(p, orders).name}
+              {pieceName(p, orders)}
             </button>
           ))}
         </div>

@@ -10,10 +10,11 @@ import { tryOrder } from './recommend'
 import { prepareSaving, saveFile } from './save'
 import { Book } from './store'
 import { announce } from './toast'
-import { t } from './i18n'
+import { t, tn } from './i18n'
+import { areaOfCloth, size2 } from './units'
 import { orderSize } from './sheets'
 import { Bar } from './Steps'
-import { fullName } from './words'
+import { clothName, clothSize, colourName, fullName, garmentName, kindName, sizeWord } from './words'
 
 /** Outline with any cut-out places left open. Fill it with fillRule="evenodd". */
 export const clothPath = (c: Cloth) => toPath(c.edge ?? c.poly) + (c.gaps ?? []).map(g => toPath(g)).join('')
@@ -56,8 +57,6 @@ type Props = {
   onClose: () => void
   onRemove: (id: string) => void
 }
-const metre = (cm2: number) => (cm2 / 1e4).toFixed(2)
-
 export default function Stash({
   order: wanted,
   head: flowHead,
@@ -122,7 +121,9 @@ export default function Stash({
   const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const shown = lib.cloths.filter(c => {
     const i = infoOf(c.id),
-      hay = [c.name, i.kind, i.colour, i.place].join(' ').toLowerCase()
+      hay = [c.name, clothName(c), i.kind, kindName(i.kind ?? ''), i.colour, colourName(i.colour ?? ''), i.place]
+        .join(' ')
+        .toLowerCase()
     return words.every(w => hay.includes(w)) && (!colour || i.colour === colour) && (!kind || i.kind === kind)
   })
   const ids = shown.map(c => c.id).join()
@@ -181,7 +182,7 @@ export default function Stash({
             : sort === 'small'
               ? a.area - b.area
               : sort === 'name'
-                ? a.name.localeCompare(b.name)
+                ? clothName(a).localeCompare(clothName(b))
                 : (infoOf(b.id).added ?? 0) - (infoOf(a.id).added ?? 0),
         )
   const whole = Object.values(results).filter(r => r && !r.missing.length).length,
@@ -190,7 +191,7 @@ export default function Stash({
   // Scraps swing gently as they're hung up.
   useEffect(() => {
     if (!line.current) return
-    const t = gsap.from(line.current.querySelectorAll('.swing'), {
+    const tween = gsap.from(line.current.querySelectorAll('.swing'), {
       rotation: 5,
       transformOrigin: '50% 0%',
       duration: 1.6,
@@ -198,7 +199,7 @@ export default function Stash({
       stagger: 0.06,
     })
     return () => {
-      t.progress(1).kill()
+      tween.progress(1).kill()
     }
   }, [mode, ids])
   const chosen = lib.cloths.find(c => c.id === pick),
@@ -222,13 +223,13 @@ export default function Stash({
   const edit = (v: Info & { name?: string }) => {
     if (chosen)
       lib.editScrap(chosen.id, v).then(ok => {
-        if (!ok) setNote('This browser is out of space, so the change lasts only until you close the page.')
+        if (!ok) setNote(t('say.space'))
       })
   }
   const backup = async () =>
     setNote(
       await saveFile(
-        `Offcut stash backup ${new Date().toLocaleDateString('en-CA')}`,
+        t('backup.file', { date: new Date().toLocaleDateString('en-CA') }),
         'json',
         new Blob([JSON.stringify({ app: 'offcut', version: 1, library: lib.all, customers: book })], {
           type: 'application/json',
@@ -256,35 +257,29 @@ export default function Stash({
           }
       if (n) writeBook({ ...book, ...people })
       setNote(
-        `Added ${r.scraps} ${r.scraps === 1 ? 'scrap' : 'scraps'}, ${r.patterns} ${r.patterns === 1 ? 'pattern' : 'patterns'} and ${n} ${n === 1 ? 'customer' : 'customers'}. Nothing you already had was changed.${(await r.kept) ? '' : ' This browser is out of space, so they last only until you close the page.'}`,
+        `${t('backup.done', { a: tn('pieces.n', r.scraps), b: tn('n.patterns', r.patterns), c: tn('n.customers', n) })}${(await r.kept) ? '' : ` ${t('say.space')}`}`,
       )
     } catch {
-      setNote("That file isn't an Offcut backup.")
+      setNote(t('backup.bad'))
     }
   }
-  const total = lib.cloths.reduce((t, c) => t + c.area, 0),
-    rescued = lib.cuts.filter(c => c.scrap).reduce((t, c) => t + c.area, 0)
+  const total = lib.cloths.reduce((n, c) => n + c.area, 0),
+    rescued = lib.cuts.filter(c => c.scrap).reduce((n, c) => n + c.area, 0)
 
   const filters = (
     <>
       <label className="lab" htmlFor="find">
-        Search
+        {t('find.label')}
       </label>
-      <input
-        id="find"
-        type="search"
-        value={find}
-        placeholder="blue cotton, shelf 2"
-        onChange={e => setFind(e.target.value)}
-      />
-      <div className="swatches" role="group" aria-label="Colour">
+      <input id="find" type="search" value={find} placeholder={t('find.eg')} onChange={e => setFind(e.target.value)} />
+      <div className="swatches" role="group" aria-label={t('find.colour')}>
         {Object.keys(COLOURS)
           .filter(c => lib.cloths.some(q => infoOf(q.id).colour === c))
           .map(c => (
             <button
               key={c}
-              aria-label={c}
-              title={c}
+              aria-label={colourName(c)}
+              title={colourName(c)}
               aria-pressed={colour === c}
               style={{ background: COLOURS[c] }}
               onClick={() => setColour(colour === c ? '' : c)}
@@ -292,18 +287,20 @@ export default function Stash({
           ))}
       </div>
       <div className="pair">
-        <select aria-label="Type of cloth" value={kind} onChange={e => setKind(e.target.value)}>
-          <option value="">Any cloth</option>
+        <select aria-label={t('find.kind')} value={kind} onChange={e => setKind(e.target.value)}>
+          <option value="">{t('find.any')}</option>
           {KINDS.map(k => (
-            <option key={k}>{k}</option>
+            <option key={k} value={k}>
+              {kindName(k)}
+            </option>
           ))}
         </select>
         {mode === 'browse' && (
-          <select aria-label="Order" value={sort} onChange={e => setSort(e.target.value)}>
-            <option value="new">Newest first</option>
-            <option value="big">Biggest first</option>
-            <option value="small">Smallest first</option>
-            <option value="name">By name</option>
+          <select aria-label={t('find.sort')} value={sort} onChange={e => setSort(e.target.value)}>
+            <option value="new">{t('sort.new')}</option>
+            <option value="big">{t('sort.big')}</option>
+            <option value="small">{t('sort.small')}</option>
+            <option value="name">{t('sort.name')}</option>
           </select>
         )}
       </div>
@@ -317,7 +314,7 @@ export default function Stash({
       {flowHead ?? (
         <header>
           <h1 className="logo">Offcut</h1>
-          <div className="two-tabs" role="group" aria-label="Stash">
+          <div className="two-tabs" role="group" aria-label={t('top.pieces')}>
             <button
               aria-pressed={mode === 'browse'}
               onClick={() => {
@@ -325,7 +322,7 @@ export default function Stash({
                 setNote('')
               }}
             >
-              All scraps
+              {t('pieces.all')}
             </button>
             <button
               aria-pressed={mode === 'match'}
@@ -334,17 +331,17 @@ export default function Stash({
                 setNote('')
               }}
             >
-              Match an order
+              {t('pieces.match')}
             </button>
           </div>
           <button className="quit" onClick={onClose}>
-            Back to the table
+            {t('back')}
           </button>
         </header>
       )}
       <aside className="guide">
         <h2 ref={head} tabIndex={-1}>
-          {wanted ? t('match.title') : mode === 'match' ? 'Which scrap will do?' : 'Your stash'}
+          {wanted ? t('match.title') : t(mode === 'match' ? 'pieces.which' : 'top.pieces')}
         </h2>
         {wanted ? (
           <>
@@ -362,12 +359,9 @@ export default function Stash({
           </>
         ) : mode === 'match' ? (
           <>
-            <p>
-              Choose what you need to make. Every scrap is tried, and the snuggest fit comes first so big scraps are
-              saved for big jobs.
-            </p>
+            <p>{t('pieces.hint')}</p>
             <label className="lab" htmlFor="mg">
-              Garment
+              {t('scan.garment')}
             </label>
             <select
               id="mg"
@@ -377,14 +371,14 @@ export default function Stash({
                 setSize(garment(e.target.value).start)
               }}
             >
-              {['Women', 'Men', 'Kids', 'Bags', 'Mine'].map(k => {
+              {(['Women', 'Men', 'Kids', 'Bags', 'Mine'] as const).map(k => {
                 const l = allGarments().filter(x => x.group === k)
                 return (
                   l.length > 0 && (
-                    <optgroup key={k} label={k}>
+                    <optgroup key={k} label={t(`group.${k}`)}>
                       {l.map(x => (
                         <option key={x.id} value={x.id}>
-                          {x.name}
+                          {garmentName(x.id)}
                         </option>
                       ))}
                     </optgroup>
@@ -393,16 +387,16 @@ export default function Stash({
               })}
             </select>
             <label className="lab" htmlFor="ms">
-              Size
+              {t('size.title')}
             </label>
             <select id="ms" value={size} onChange={e => setSize(e.target.value)}>
               {Object.keys(gm.sizes).map(s => (
                 <option key={s} value={s}>
-                  {s}
+                  {sizeWord(s)}
                 </option>
               ))}
               {who.length > 0 && (
-                <optgroup label="Customers">
+                <optgroup label={t('pieces.customers')}>
                   {who.map(n => (
                     <option key={n} value={`@${n}`}>
                       {n}
@@ -414,15 +408,13 @@ export default function Stash({
           </>
         ) : (
           <p>
-            <b className="dims">
-              {lib.cloths.length} {lib.cloths.length === 1 ? 'scrap' : 'scraps'}
-            </b>
+            <b className="dims">{tn('pieces.n', lib.cloths.length)}</b>
             <br />
-            {metre(total)} square metres of cloth
+            {t('pieces.area', { a: areaOfCloth(total) })}
             {rescued > 0 && (
               <>
                 <br />
-                <b>{metre(rescued)} m² already cut from scraps</b>
+                <b>{t('pieces.rescued', { a: areaOfCloth(rescued) })}</b>
               </>
             )}
           </p>
@@ -433,29 +425,22 @@ export default function Stash({
         </details>
         {chosen && (
           <section className="card" ref={card}>
-            <h3>{chosen.name}</h3>
-            {(() => {
-              const b = bounds(chosen.edge ?? chosen.poly)
-              return (
-                <p>
-                  {Math.round(b.x1 - b.x0)} × {Math.round(b.y1 - b.y0)} cm, {metre(chosen.area)} m² usable
-                </p>
-              )
-            })()}
+            <h3>{clothName(chosen)}</h3>
+            <p>{t('piece.usable', { size: clothSize(chosen), a: areaOfCloth(chosen.area) })}</p>
             {mode === 'match' && res !== undefined ? (
               <>
                 <p>
                   <b>
                     {!res
-                      ? 'Too small for this.'
+                      ? t('res.small')
                       : res.missing.length
-                        ? `No room for ${res.missing.length} of ${res.pieces.length} pieces.`
-                        : `All ${res.pieces.length} pieces fit.`}
+                        ? t('res.noroom', { n: res.missing.length, all: res.pieces.length })
+                        : t('res.all', { n: res.pieces.length })}
                   </b>
                 </p>
                 {res && !left && !wanted && (
                   <button className="go" onClick={take}>
-                    {res.missing.length ? 'Lay out what fits' : 'Use this scrap'}
+                    {t(res.missing.length ? 'match.partly' : 'pieces.use')}
                   </button>
                 )}
               </>
@@ -464,7 +449,7 @@ export default function Stash({
                 {own ? (
                   <div key={chosen.id} className="edit">
                     <label>
-                      Name
+                      {t('name')}
                       <input
                         defaultValue={chosen.name}
                         maxLength={40}
@@ -475,11 +460,11 @@ export default function Stash({
                       />
                     </label>
                     <label>
-                      Where it's kept
+                      {t('edit.place')}
                       <input
                         defaultValue={info.place ?? ''}
                         maxLength={40}
-                        placeholder="Shelf 2, blue box"
+                        placeholder={t('edit.place.eg')}
                         onBlur={e => {
                           if (e.target.value !== (info.place ?? '')) edit({ place: e.target.value.trim() })
                         }}
@@ -487,20 +472,24 @@ export default function Stash({
                     </label>
                     <div className="pair">
                       <label>
-                        Cloth
+                        {t('step.cloth')}
                         <select value={info.kind ?? ''} onChange={e => edit({ kind: e.target.value || undefined })}>
-                          <option value="">Not set</option>
+                          <option value="">{t('edit.notset')}</option>
                           {KINDS.map(k => (
-                            <option key={k}>{k}</option>
+                            <option key={k} value={k}>
+                              {kindName(k)}
+                            </option>
                           ))}
                         </select>
                       </label>
                       <label>
-                        Colour
+                        {t('find.colour')}
                         <select value={info.colour ?? ''} onChange={e => edit({ colour: e.target.value || undefined })}>
-                          <option value="">Not set</option>
+                          <option value="">{t('edit.notset')}</option>
                           {Object.keys(COLOURS).map(k => (
-                            <option key={k}>{k}</option>
+                            <option key={k} value={k}>
+                              {colourName(k)}
+                            </option>
                           ))}
                         </select>
                       </label>
@@ -508,30 +497,30 @@ export default function Stash({
                   </div>
                 ) : (
                   <p>
-                    A sample scrap. {info.kind}, {info.colour}.
+                    {t('pieces.sample', { kind: kindName(info.kind ?? ''), colour: colourName(info.colour ?? '') })}
                   </p>
                 )}
                 <button className="go" onClick={() => onOpen(chosen.id)}>
-                  Open on the table
+                  {t('pieces.use')}
                 </button>
                 {sure ? (
                   <div className="sure">
-                    <span>{own ? 'Delete it for good?' : 'Remove this sample?'}</span>
+                    <span>{t(own ? 'sure.del' : 'sure.sample')}</span>
                     <button
                       onClick={() => {
-                        setNote(`${chosen.name} ${own ? 'deleted' : 'removed'}.`)
+                        setNote(t('say.deleted', { name: clothName(chosen) }))
                         setPick(null)
                         setSure(false)
                         onRemove(chosen.id)
                       }}
                     >
-                      {own ? 'Delete' : 'Remove'}
+                      {t(own ? 'delete' : 'way.remove')}
                     </button>
-                    <button onClick={() => setSure(false)}>Keep</button>
+                    <button onClick={() => setSure(false)}>{t('keep')}</button>
                   </div>
                 ) : (
                   <button className="clear" onClick={() => setSure(true)}>
-                    {own ? 'Delete this scrap' : 'Remove this sample'}
+                    {t(own ? 'pieces.del' : 'pieces.delsample')}
                   </button>
                 )}
               </>
@@ -541,15 +530,13 @@ export default function Stash({
         {mode === 'browse' && !chosen && (
           <>
             <button className="alt" onClick={onScan}>
-              Scan a scrap
+              {t('cloth.scan')}
             </button>
             <details className="backup" open={wide}>
-              <summary>Keep it safe</summary>
-              <p className="fine">
-                Your stash lives only in this browser. Save a backup now and then, or to move to another device.
-              </p>
+              <summary>{t('backup.title')}</summary>
+              <p className="fine">{t('backup.how')}</p>
               <div className="turns">
-                <button onClick={backup}>Save backup</button>
+                <button onClick={backup}>{t('backup.save')}</button>
                 <label className="filebtn">
                   <input
                     type="file"
@@ -560,12 +547,12 @@ export default function Stash({
                       if (f) restore(f)
                     }}
                   />
-                  Restore
+                  {t('backup.restore')}
                 </label>
               </div>
               {lib.hidden.length > 0 && (
                 <button className="clear" onClick={() => lib.showSamples()}>
-                  Bring back the samples
+                  {t('backup.samples')}
                 </button>
               )}
             </details>
@@ -576,20 +563,15 @@ export default function Stash({
         <p className="say" role="status">
           {mode === 'match'
             ? left
-              ? `Trying ${gm.name} on ${left} more ${left === 1 ? 'scrap' : 'scraps'}`
+              ? tn('match.trying', left, { name: garmentName(g) })
               : whole
-                ? `${whole} of ${shown.length} ${shown.length === 1 ? 'scrap' : 'scraps'} can make the whole ${gm.name}.`
+                ? t('match.some', { n: whole, all: shown.length, name: garmentName(g) })
                 : wanted
                   ? t('match.none')
                   : shown.length
-                    ? `No single scrap can make this ${gm.name}. Try a smaller size, or use new cloth.`
-                    : 'No scraps match your search.'
-            : note ||
-              (shown.length
-                ? ''
-                : lib.cloths.length
-                  ? 'No scraps match your search.'
-                  : 'Your clothesline is empty. Scan your first scrap.')}
+                    ? t('match.no', { name: garmentName(g) })
+                    : t('match.nosearch')
+            : note || (shown.length ? '' : lib.cloths.length ? t('match.nosearch') : t('pieces.empty'))}
         </p>
         <ul className="hang" ref={line}>
           {ordered.map(c => {
@@ -616,14 +598,14 @@ export default function Stash({
                 ? r === undefined
                   ? ''
                   : !r
-                    ? 'Too small'
+                    ? t('tag.small')
                     : r.missing.length
-                      ? `Short by ${r.missing.length}`
+                      ? t('tag.short', { n: r.missing.length })
                       : c.id === top
-                        ? 'Best match'
-                        : 'Fits'
+                        ? t('tag.best')
+                        : t('fit.yes')
                 : fresh.includes(c.id)
-                  ? 'New'
+                  ? t('tag.new')
                   : ''
             return (
               <li key={c.id}>
@@ -689,13 +671,13 @@ export default function Stash({
                       </g>
                     ))}
                   </svg>
-                  <b>{c.name}</b>
+                  <b>{clothName(c)}</b>
                   <small>
-                    {[`${Math.round(w)} × ${Math.round(h)} cm`, i.kind, c.id in SAMPLES ? t('sample') : i.place]
+                    {[size2(w, h), i.kind && kindName(i.kind), c.id in SAMPLES ? t('sample') : i.place]
                       .filter(Boolean)
                       .join(', ')}
                   </small>
-                  {tag && <em className={tag === 'Best match' ? 'top' : ''}>{tag}</em>}
+                  {tag && <em className={mode === 'match' && c.id === top ? 'top' : ''}>{tag}</em>}
                 </button>
               </li>
             )
@@ -723,7 +705,7 @@ export default function Stash({
             <button className="go" disabled={!res || !!left} onClick={take}>
               {!chosen || left
                 ? t(left ? 'match.checking' : 'match.tap')
-                : t(!res ? 'fit.big' : res.missing.length ? 'match.partly' : 'match.use', { name: chosen.name })}
+                : t(!res ? 'fit.big' : res.missing.length ? 'match.partly' : 'match.use', { name: clothName(chosen) })}
             </button>
           )}
         </Bar>

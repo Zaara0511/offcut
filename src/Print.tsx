@@ -3,6 +3,8 @@ import gsap from 'gsap'
 import { Fabrics } from './art'
 import { Board, Cloth, partOf } from './data'
 import { t, tn } from './i18n'
+import { inUnit, unitWord } from './units'
+import { list } from './words'
 import { only, wholeIds } from './jobs'
 import { announce } from './toast'
 import { Pt, bounds, innerPoint, toPath } from './geometry'
@@ -24,7 +26,7 @@ import {
 } from './sheets'
 
 type View = 'pattern' | 'plan' | 'after'
-const TITLES: Record<View, string> = { pattern: 'Full-size pattern', plan: 'Cutting plan', after: 'Before and after' }
+const VIEWS: View[] = ['pattern', 'plan', 'after']
 type Props = {
   board: Board
   cloth: Cloth
@@ -51,7 +53,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
   const book = useMemo(() => makeBook(orders, folds), [folds, orders]),
     rows = useMemo(() => planRows(pieces, orders, cloth), [pieces, orders, cloth])
   const names = orders.map(orderName),
-    title = names.length > 2 ? `${names.length} garments` : names.join(' and ')
+    title = names.length > 2 ? t('print.garments', { n: names.length }) : list(names)
   const main = useRef<SVGSVGElement>(null),
     before = useRef<SVGSVGElement>(null),
     after = useRef<SVGSVGElement>(null),
@@ -63,7 +65,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
   // Pages drop onto the mat one after another.
   useEffect(() => {
     if (view !== 'pattern' || !main.current) return
-    const t = gsap.from(main.current.querySelectorAll('.a4'), {
+    const tween = gsap.from(main.current.querySelectorAll('.a4'), {
       y: -30,
       opacity: 0,
       duration: 0.3,
@@ -71,7 +73,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
       stagger: Math.min(0.05, 0.9 / book.tiles.length),
     })
     return () => {
-      t.progress(1).kill()
+      tween.progress(1).kill()
     }
   }, [view, book])
 
@@ -85,7 +87,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
   const box = `${cb.x0 - 4 * u} ${cb.y0 - 5 * u} ${cb.x1 - cb.x0 + 9 * u} ${cb.y1 - cb.y0 + 10 * u}`,
     vw = cb.x1 - cb.x0 + 9 * u,
     vh = cb.y1 - cb.y0 + 10 * u
-  const area = laid.reduce((t, s) => t + partOf(s.piece, orders).area, 0),
+  const area = laid.reduce((n, s) => n + partOf(s.piece, orders).area, 0),
     used = Math.round((area / (cloth.roll ? W * H : cloth.area)) * 100)
   const G = 0.06,
     tw = TILE.w * (1 + G),
@@ -93,18 +95,18 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
 
   const save = async () => {
     setBusy(true)
-    setNote('Preparing your file')
+    setNote(t('print.preparing'))
     try {
       const pdf = (b: Uint8Array<ArrayBuffer>) => new Blob([b], { type: 'application/pdf' })
       setNote(
         view === 'pattern'
-          ? await saveFile(`Offcut ${title} full-size pattern`, 'pdf', pdf(patternPdf(book, title, raster)))
+          ? await saveFile(t('file.pattern', { title }), 'pdf', pdf(patternPdf(book, title, raster)))
           : view === 'plan'
-            ? await saveFile(`Offcut ${title} cutting plan`, 'pdf', pdf(planPdf(pieces, orders, cloth, title, raster)))
-            : await saveFile(`Offcut ${title} before and after`, 'png', await picture()),
+            ? await saveFile(t('file.plan', { title }), 'pdf', pdf(planPdf(pieces, orders, cloth, title, raster)))
+            : await saveFile(t('file.after', { title }), 'png', await picture()),
       )
     } catch {
-      setNote('Something went wrong making the file. Please try again.')
+      setNote(t('print.wrong'))
     } finally {
       setBusy(false)
     }
@@ -168,7 +170,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
     ims.forEach((im, i) => {
       x.fillStyle = '#fff'
       x.font = '700 32px Mukta, sans-serif'
-      x.fillText(i ? 'After' : 'Before', spots[i][0], spots[i][1] - 8)
+      x.fillText(t(i ? 'print.afterword' : 'print.before'), spots[i][0], spots[i][1] - 8)
       x.drawImage(im, spots[i][0], spots[i][1], pw, ph)
     })
     x.fillStyle = '#ffd02e'
@@ -177,8 +179,8 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
     x.font = '700 36px Mukta, sans-serif'
     x.fillText(
       cloth.roll
-        ? `${metres.toFixed(2)} m of cloth, ${used}% used`
-        : `${used}% of this scrap used, ${laid.length} pieces cut`,
+        ? t('print.pic.roll', { m: metres.toFixed(2), p: used })
+        : t('print.pic.scrap', { p: used, n: laid.length }),
       60,
       h - 38,
     )
@@ -194,17 +196,17 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
     <div className="scan">
       <header>
         <h1 className="logo">Offcut</h1>
-        <b className="ptitle">Print and save</b>
+        <b className="ptitle">{t('print.title')}</b>
         <button className="quit" onClick={onClose}>
-          Back to the table
+          {t('back')}
         </button>
       </header>
       <aside className="guide">
         <h2 ref={head} tabIndex={-1}>
-          {TITLES[view]}
+          {t(`print.${view}`)}
         </h2>
-        <div className="chips col" role="group" aria-label="What to make">
-          {(Object.keys(TITLES) as View[]).map(v => (
+        <div className="chips col" role="group" aria-label={t('print.what')}>
+          {VIEWS.map(v => (
             <button
               key={v}
               aria-pressed={v === view}
@@ -213,7 +215,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
                 setNote('')
               }}
             >
-              {TITLES[v]}
+              {t(`print.${v}`)}
             </button>
           ))}
         </div>
@@ -241,41 +243,34 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
         </fieldset>
         {view === 'pattern' && (
           <>
-            <p>Real-size paper patterns on ordinary A4 sheets. Tape the pages together and cut them out.</p>
+            <p>{t('print.pattern.how')}</p>
             <p>
               <b className="dims" role="status">
                 {tn('print.pages', orders.length ? book.tiles.length + 1 : 0)}
               </b>
             </p>
-            <p className="fine">
-              Includes 1 page of instructions. Each different piece is printed once, marked with how many to cut.
-            </p>
+            <p className="fine">{t('print.pattern.fine')}</p>
             <label className="tick">
               <input type="checkbox" checked={folds} onChange={e => setFolds(e.target.checked)} />
-              Print even pieces as halves on a fold, to save paper
+              {t('print.folds')}
             </label>
             <p className="fine">
-              <b>Print at 100%, not "Fit to page".</b> Then measure the 5 cm square on the first page before cutting.
+              <b>{t('print.100')}</b> {t('print.square')}
             </p>
           </>
         )}
         {view === 'plan' && (
           <>
-            <p>
-              No big printing needed. It shows the layout, with how far each piece sits from the edges, so you can chalk
-              it straight onto the cloth.
-            </p>
-            <p className="fine">
-              {rows.length} pieces, on {Math.ceil(rows.length / 20) + 1} A4 pages. The full table is in the file.
-            </p>
+            <p>{t('print.plan.how')}</p>
+            <p className="fine">{t('print.plan.fine', { n: rows.length, p: Math.ceil(rows.length / 20) + 1 })}</p>
             <div className="plantable">
               <table>
                 <thead>
                   <tr>
-                    <th>No.</th>
-                    <th>Piece</th>
-                    <th>{cloth.roll ? 'Cut end' : 'Left'}</th>
-                    <th>Top</th>
+                    <th>{t('print.no')}</th>
+                    <th>{t('print.piece')}</th>
+                    <th>{t(cloth.roll ? 'print.cutend' : 'print.left')}</th>
+                    <th>{t('print.top')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -283,21 +278,21 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
                     <tr key={r.no}>
                       <td>{r.no}</td>
                       <td>{r.piece}</td>
-                      <td>{Math.max(0, r.x).toFixed(1)}</td>
-                      <td>{Math.max(0, r.y).toFixed(1)}</td>
+                      <td>{inUnit(Math.max(0, r.x))}</td>
+                      <td>{inUnit(Math.max(0, r.y))}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="fine">Distances in cm.</p>
+            <p className="fine">{t('print.distances', { unit: unitWord() })}</p>
           </>
         )}
         {view === 'after' && (
           <>
-            <p>Slide to see the cloth become pieces. Save the picture for a customer or your portfolio.</p>
+            <p>{t('print.after.how')}</p>
             <label className="lab" htmlFor="split">
-              Before and after
+              {t('print.after')}
             </label>
             <input
               id="split"
@@ -311,12 +306,12 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
           </>
         )}
         <button className="go" disabled={busy || !orders.length || (view !== 'pattern' && !laid.length)} onClick={save}>
-          {busy ? 'Preparing' : view === 'after' ? 'Save the picture' : 'Save the PDF'}
+          {t(busy ? 'print.busy' : view === 'after' ? 'print.savepic' : 'print.savepdf')}
         </button>
         {!orders.length ? (
           <p className="fine">{t('print.none')}</p>
         ) : (
-          view !== 'pattern' && !laid.length && <p className="fine">Nothing is on the cloth yet.</p>
+          view !== 'pattern' && !laid.length && <p className="fine">{t('print.empty')}</p>
         )}
       </aside>
       <main>
@@ -326,14 +321,14 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
             className="photo"
             viewBox={`-1 -1 ${Math.max(1, book.cols) * tw + 2} ${Math.max(1, book.rows) * th + 2}`}
             role="img"
-            aria-label={`${book.tiles.length} pages with the pattern spread across them`}
+            aria-label={t('print.alt.pattern', { n: book.tiles.length })}
           >
-            {book.tiles.map(t => {
-              const x = t.col * TILE.w,
-                y = t.row * TILE.h
+            {book.tiles.map(tile => {
+              const x = tile.col * TILE.w,
+                y = tile.row * TILE.h
               return (
-                <g key={t.label} className="a4">
-                  <g transform={`translate(${t.col * tw} ${t.row * th})`}>
+                <g key={tile.label} className="a4">
+                  <g transform={`translate(${tile.col * tw} ${tile.row * th})`}>
                     <rect x=".5" y=".7" width={TILE.w} height={TILE.h} fill="#062d25" />
                     <svg width={TILE.w} height={TILE.h} viewBox={`${x} ${y} ${TILE.w} ${TILE.h}`} overflow="hidden">
                       <rect x={x} y={y} width={TILE.w} height={TILE.h} fill="#fff" />
@@ -345,7 +340,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
                         textAnchor="middle"
                         fill="#e9dfe2"
                       >
-                        {t.label}
+                        {tile.label}
                       </text>
                       {book.sheets.map(s => (
                         <g key={s.id}>
@@ -415,7 +410,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
           </svg>
         )}
         {view === 'plan' && (
-          <svg className="photo" viewBox={box} role="img" aria-label="Numbered cutting plan">
+          <svg className="photo" viewBox={box} role="img" aria-label={t('print.alt.plan')}>
             <Fabrics cloths={[cloth]} />
             {clothPic}
             {rows.map(r => (
@@ -443,7 +438,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
               viewBox={box}
               style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
               role="img"
-              aria-label="Before: the uncut cloth"
+              aria-label={t('print.alt.before')}
             >
               <Fabrics cloths={[cloth]} />
               {clothPic}
@@ -454,7 +449,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
               viewBox={box}
               style={{ clipPath: `inset(0 0 0 ${split}%)` }}
               role="img"
-              aria-label="After: the pieces cut out"
+              aria-label={t('print.alt.after')}
             >
               <Fabrics cloths={[cloth]} />
               {clothPic}
@@ -463,13 +458,13 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
               ))}
               {laid.map(s => {
                 const p = partOf(s.piece, orders),
-                  t = `translate(${s.piece.x} ${s.piece.y}) rotate(${s.piece.rot}) scale(${s.piece.flip ? -1 : 1} 1)`
+                  turn = `translate(${s.piece.x} ${s.piece.y}) rotate(${s.piece.rot}) scale(${s.piece.flip ? -1 : 1} 1)`
                 return (
                   <g key={s.piece.id} transform={`translate(${1.3 * u} ${-2.2 * u})`}>
                     <path d={toPath(s.o)} fill={`url(#${cloth.fabric})`} stroke="#fff6f2" strokeWidth={0.5 * u} />
                     <path
                       d={toPath(p.stitch)}
-                      transform={t}
+                      transform={turn}
                       fill="none"
                       stroke="#fff6f2"
                       strokeWidth={0.25 * u}

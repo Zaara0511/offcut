@@ -2,15 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { Cross, GarmentIcon, Nearly, Tick } from './art'
 import { Cloth, Order } from './data'
 import { Answer, Job } from './fits'
-import { Group, Measures, allGarments, garment, sizeOf } from './garments'
+import { Group, Measures, SEAM, allGarments, garment, sizeOf } from './garments'
 import { Key, t, tn } from './i18n'
 import { Shape } from './layout'
 import { Book } from './store'
+import { Unit, useSettings } from './settings'
+import { UnitSwitch } from './Listen'
+import { long } from './units'
 import { useFits } from './useFits'
-import { fullName, nameOf, sizeWord } from './words'
+import { fieldName, fullName, nameOf, sizeWord } from './words'
 
 const GROUPS: Group[] = ['Women', 'Men', 'Kids', 'Bags', 'Mine']
-export type Unit = 'in' | 'cm'
 const show = (v: number, unit: Unit) => String(unit === 'in' ? Math.round(v * 4) / 4 : Math.round(v * 2.54 * 2) / 2)
 /** Moving stitches, for anything that takes a moment. */
 export const Stitching = ({ children }: { children: React.ReactNode }) => (
@@ -118,6 +120,7 @@ export function GarmentList({ cloth, orders, laid, onPick, onClear, onScan, onDr
 function Field({
   id,
   label,
+  pc,
   value,
   min,
   max,
@@ -127,6 +130,8 @@ function Field({
 }: {
   id: string
   label: string
+  /** Scanned patterns are resized in percent, whichever unit is showing. */
+  pc: boolean
   value: number
   min: number
   max: number
@@ -134,8 +139,6 @@ function Field({
   locked: boolean
   onSet: (v: number) => void
 }) {
-  // Scanned patterns are resized in percent, whichever unit is showing.
-  const pc = label.endsWith('%')
   if (pc) unit = 'in'
   const [text, setText] = useState(show(value, unit))
   useEffect(() => setText(show(value, unit)), [value, unit])
@@ -153,7 +156,7 @@ function Field({
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <button
-        aria-label={`${label} smaller`}
+        aria-label={t('field.less', { field: label })}
         disabled={locked || value <= min}
         onClick={() => onSet(clamp(value - step))}
       >
@@ -171,7 +174,7 @@ function Field({
         }}
       />
       <button
-        aria-label={`${label} bigger`}
+        aria-label={t('field.more', { field: label })}
         disabled={locked || value >= max}
         onClick={() => onSet(clamp(value + step))}
       >
@@ -200,8 +203,6 @@ type SheetProps = {
   metres: number
   ways: Ways
   placed: boolean
-  unit: Unit
-  setUnit: (u: Unit) => void
   book: Book
   onSize: (m: Measures, size: string, who?: string) => void
   onKeep: (who: string) => void
@@ -218,8 +219,6 @@ export function SizeSheet({
   metres,
   ways,
   placed,
-  unit,
-  setUnit,
   book,
   onSize,
   onKeep,
@@ -227,6 +226,7 @@ export function SizeSheet({
   onAnyway,
   onRemove,
 }: SheetProps) {
+  const { unit } = useSettings()
   const g = garment(order.garment),
     [who, setWho] = useState(order.who),
     [more, setMore] = useState(!order.size)
@@ -305,17 +305,15 @@ export function SizeSheet({
           <span>
             {order.size ? t('size.standard') : order.who ? t('size.of', { who: order.who }) : t('size.custom')}
           </span>
-          <button onClick={() => setUnit(unit === 'in' ? 'cm' : 'in')} aria-label={t(`unit.switch.${unit}`)}>
-            <b className={unit === 'in' ? 'on' : ''}>{t('unit.in')}</b>
-            <b className={unit === 'cm' ? 'on' : ''}>{t('unit.cm')}</b>
-          </button>
+          <UnitSwitch />
         </div>
         <div className="fields">
           {g.fields.map(([k, label, min, max]) => (
             <Field
               key={order.id + k}
               id={`m-${k}`}
-              label={label}
+              label={fieldName(label)}
+              pc={label.endsWith('%')}
               value={order.m[k]}
               min={min}
               max={max}
@@ -326,7 +324,9 @@ export function SizeSheet({
           ))}
         </div>
         <p className="tip">
-          {t(g.group === 'Mine' ? 'size.tip.mine' : g.group === 'Bags' ? 'size.tip.bag' : 'size.tip')}
+          {t(g.group === 'Mine' ? 'size.tip.mine' : g.group === 'Bags' ? 'size.tip.bag' : 'size.tip', {
+            seam: long(SEAM * 2.54),
+          })}
         </p>
         <form
           onSubmit={e => {
