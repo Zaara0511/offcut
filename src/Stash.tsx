@@ -9,6 +9,7 @@ import { COLOURS, Info, KINDS, Library, SAMPLES, nameColour, tidy, useLibrary } 
 import { tryOrder } from './recommend'
 import { prepareSaving, saveFile } from './save'
 import { Book } from './store'
+import { announce } from './toast'
 
 /** Outline with any cut-out places left open. Fill it with fillRule="evenodd". */
 export const clothPath = (c: Cloth) => toPath(c.edge ?? c.poly) + (c.gaps ?? []).map(g => toPath(g)).join('')
@@ -68,7 +69,11 @@ export default function Stash({
     [sort, setSort] = useState('new'),
     [pick, setPick] = useState<string | null>(null),
     [sure, setSure] = useState(false),
-    [note, setNote] = useState(hello)
+    [note, write] = useState(hello)
+  const setNote = (s: string) => {
+    write(s)
+    if (s) announce(s)
+  }
   const [g, setG] = useState('jhabla'),
     [size, setSize] = useState(garment('jhabla').start),
     [results, setResults] = useState<Record<string, Result | null>>({}),

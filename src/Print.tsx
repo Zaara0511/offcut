@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { Fabrics } from './art'
 import { Board, Cloth, partOf } from './data'
+import { t, tn } from './i18n'
+import { only, wholeIds } from './jobs'
+import { announce } from './toast'
 import { Pt, bounds, innerPoint, toPath } from './geometry'
 import { shapes, toBuy } from './layout'
 import { clothPath } from './Stash'
@@ -22,22 +25,26 @@ import {
 
 type View = 'pattern' | 'plan' | 'after'
 const TITLES: Record<View, string> = { pattern: 'Full-size pattern', plan: 'Cutting plan', after: 'Before and after' }
-export default function Print({ board, cloth, onClose }: { board: Board; cloth: Cloth; onClose: () => void }) {
+export default function Print({ board: full, cloth, onClose }: { board: Board; cloth: Cloth; onClose: () => void }) {
+  // Garments that don't fit start unticked. Everything on this screen follows the ticks.
+  const whole = useMemo(() => wholeIds(full.orders, full.pieces, cloth), [full, cloth]),
+    [ticked, setTicked] = useState(whole),
+    board = useMemo(() => only(full, ticked), [full, ticked])
   const { orders, pieces } = board,
     laid = useMemo(() => shapes(pieces, orders), [pieces, orders])
   const [view, setView] = useState<View>('pattern'),
-    [which, setWhich] = useState('all'),
     [folds, setFolds] = useState(true),
-    [note, setNote] = useState(''),
+    [note, write] = useState(''),
     [busy, setBusy] = useState(false),
     [split, setSplit] = useState(50)
-  const chosen = which === 'all' ? orders : orders.filter(o => o.id === which)
-  const book = useMemo(() => makeBook(chosen, folds), [which, folds, orders]),
+  const setNote = (s: string) => {
+    write(s)
+    announce(s)
+  }
+  const book = useMemo(() => makeBook(orders, folds), [folds, orders]),
     rows = useMemo(() => planRows(pieces, orders, cloth), [pieces, orders, cloth])
-  const names = chosen.map(orderName),
-    title = names.length > 2 ? `${names.length} garments` : names.join(' and '),
-    all = orders.map(orderName),
-    allTitle = all.length > 2 ? `${all.length} garments` : all.join(' and ')
+  const names = orders.map(orderName),
+    title = names.length > 2 ? `${names.length} garments` : names.join(' and ')
   const main = useRef<SVGSVGElement>(null),
     before = useRef<SVGSVGElement>(null),
     after = useRef<SVGSVGElement>(null),
@@ -63,7 +70,7 @@ export default function Print({ board, cloth, onClose }: { board: Board; cloth: 
 
   const metres = cloth.roll ? toBuy(laid, cloth) : 0,
     edge = cloth.roll ? null : (cloth.edge ?? cloth.poly),
-    W = cloth.roll ? metres * 100 : 0,
+    W = cloth.roll ? Math.max(20, metres * 100) : 0,
     H = cloth.roll ? bounds(cloth.poly).y1 : 0
   const clothD = edge ? clothPath(cloth) : `M0 0H${W}V${H}H0Z`,
     cb = edge ? bounds(edge) : { x0: 0, y0: 0, x1: W, y1: H },
@@ -86,12 +93,8 @@ export default function Print({ board, cloth, onClose }: { board: Board; cloth: 
         view === 'pattern'
           ? await saveFile(`Offcut ${title} full-size pattern`, 'pdf', pdf(patternPdf(book, title, raster)))
           : view === 'plan'
-            ? await saveFile(
-                `Offcut ${allTitle} cutting plan`,
-                'pdf',
-                pdf(planPdf(pieces, orders, cloth, allTitle, raster)),
-              )
-            : await saveFile(`Offcut ${allTitle} before and after`, 'png', await picture()),
+            ? await saveFile(`Offcut ${title} cutting plan`, 'pdf', pdf(planPdf(pieces, orders, cloth, title, raster)))
+            : await saveFile(`Offcut ${title} before and after`, 'png', await picture()),
       )
     } catch {
       setNote('Something went wrong making the file. Please try again.')
@@ -143,7 +146,7 @@ export default function Print({ board, cloth, onClose }: { board: Board; cloth: 
     x.fillText('Offcut', 60, 88)
     x.font = '700 32px Mukta, sans-serif'
     x.textAlign = 'right'
-    x.fillText(allTitle, w - 60, 80)
+    x.fillText(title, w - 60, 80)
     x.textAlign = 'left'
     const spots: Pt[] = wide
         ? [
@@ -207,26 +210,35 @@ export default function Print({ board, cloth, onClose }: { board: Board; cloth: 
             </button>
           ))}
         </div>
+        <fieldset className="ticks">
+          <legend className="lab">{t('print.which')}</legend>
+          {full.orders.map(o => (
+            <label key={o.id} className="tick">
+              <input
+                type="checkbox"
+                checked={ticked.has(o.id)}
+                onChange={e => {
+                  const next = new Set(ticked)
+                  if (e.target.checked) next.add(o.id)
+                  else next.delete(o.id)
+                  setTicked(next)
+                  write('')
+                }}
+              />
+              <span>
+                {orderName(o)}, {orderSize(o)}
+                {!whole.has(o.id) && <small>{t('print.nofit')}</small>}
+              </span>
+            </label>
+          ))}
+        </fieldset>
         {view === 'pattern' && (
           <>
             <p>Real-size paper patterns on ordinary A4 sheets. Tape the pages together and cut them out.</p>
-            {orders.length > 1 && (
-              <>
-                <label className="lab" htmlFor="which">
-                  Garment
-                </label>
-                <select id="which" value={which} onChange={e => setWhich(e.target.value)}>
-                  <option value="all">All {orders.length} garments</option>
-                  {orders.map(o => (
-                    <option key={o.id} value={o.id}>
-                      {orderName(o)}, {orderSize(o)}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
             <p>
-              <b className="dims">{book.tiles.length + 1} pages</b>
+              <b className="dims" role="status">
+                {tn('print.pages', orders.length ? book.tiles.length + 1 : 0)}
+              </b>
             </p>
             <p className="fine">
               Includes 1 page of instructions. Each different piece is printed once, marked with how many to cut.
@@ -291,17 +303,21 @@ export default function Print({ board, cloth, onClose }: { board: Board; cloth: 
             />
           </>
         )}
-        <button className="go" disabled={busy || (view !== 'pattern' && !laid.length)} onClick={save}>
+        <button className="go" disabled={busy || !orders.length || (view !== 'pattern' && !laid.length)} onClick={save}>
           {busy ? 'Preparing' : view === 'after' ? 'Save the picture' : 'Save the PDF'}
         </button>
-        {view !== 'pattern' && !laid.length && <p className="fine">Nothing is on the cloth yet.</p>}
+        {!orders.length ? (
+          <p className="fine">{t('print.none')}</p>
+        ) : (
+          view !== 'pattern' && !laid.length && <p className="fine">Nothing is on the cloth yet.</p>
+        )}
       </aside>
       <main>
         {view === 'pattern' && (
           <svg
             ref={main}
             className="photo"
-            viewBox={`-1 -1 ${book.cols * tw + 2} ${book.rows * th + 2}`}
+            viewBox={`-1 -1 ${Math.max(1, book.cols) * tw + 2} ${Math.max(1, book.rows) * th + 2}`}
             role="img"
             aria-label={`${book.tiles.length} pages with the pattern spread across them`}
           >
@@ -459,9 +475,7 @@ export default function Print({ board, cloth, onClose }: { board: Board; cloth: 
             <i style={{ left: `${split}%` }} aria-hidden="true" />
           </div>
         )}
-        <p className="say" role="status">
-          {note}
-        </p>
+        <p className="say">{note}</p>
       </main>
     </div>
   )

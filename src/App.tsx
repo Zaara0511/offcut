@@ -35,6 +35,8 @@ import { Idea } from './recommend'
 import Scan, { ScanKind } from './Scan'
 import { makeOrder, useBook, useTable } from './store'
 import { think } from './think'
+import { AskSave } from './Ask'
+import { announce, hideToast } from './toast'
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 if (still) gsap.globalTimeline.timeScale(1000)
@@ -58,7 +60,14 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
   const [live, setLive] = useState<Piece[] | null>(null),
     [tries, setTries] = useState(0)
   const halt = useRef<(() => void) | null>(null)
-  const [say, setSay] = useState('Pick a garment, then change its size to suit your customer.')
+  const [say, write] = useState('Pick a garment, then change its size to suit your customer.')
+  const setSay = useCallback((text: string) => {
+    write(text)
+    if (text) announce(text)
+    else hideToast()
+  }, [])
+  /** Where the person was going when we stopped to ask about the unsaved leftover. */
+  const [ask, setAsk] = useState<(() => void) | null>(null)
   const svg = useRef<SVGSVGElement>(null),
     chalk = useRef<SVGPathElement>(null),
     blades = useRef<SVGGElement>(null),
@@ -533,7 +542,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
     setSel(null)
   }
   /** After a real cut: swaps the cloth for the pieces that are left of it. */
-  const keepLeft = async () => {
+  const keepLeft = async (then?: () => void) => {
     const outs = good.map(s => s.o),
       from = lib.scraps.find(s => s.id === cloth.id),
       info = from ?? SAMPLES[cloth.id] ?? { colour: 'blue' },
@@ -569,14 +578,25 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
     else send({ type: 'board', board: { ...board, orders: [], pieces: [] } })
     setOpen(null)
     setSel(null)
-    setStash({ fresh: made.map(m => m.id), hello: '' })
+    if (!then) setStash({ fresh: made.map(m => m.id), hello: '' })
     const ok = await kept,
       hello = `${made.length ? `Saved ${made.length} ${made.length === 1 ? 'leftover' : 'leftovers'}.` : 'Nothing big enough was left to keep.'}${from ? ` ${from.name} is used up.` : ''}${ok ? '' : ' This browser is out of space, so they last only until you close the page.'}`
-    setStash({ fresh: made.map(m => m.id), hello })
+    if (then) {
+      then()
+      setSay(hello)
+    } else setStash({ fresh: made.map(m => m.id), hello })
+  }
+  /** Every way off the table goes through here, so a cut cloth is never lost without asking. */
+  const leave = (go: () => void) => {
+    if (stage === 'cut') {
+      setAsk(() => go)
+      return
+    }
+    halt.current?.()
+    if (stage === 'cutting') uncut()
+    go()
   }
   const goTo = (id: string, name: string) => {
-    halt.current?.()
-    if (stage === 'cut') uncut()
     setSel(null)
     setOpen(null)
     setSettle(null)
@@ -666,13 +686,29 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
       <TopBar
         cloths={lib.cloths}
         current={cloth.id}
-        busy={stage === 'cutting' || stage === 'thinking'}
-        planning={plan}
-        onPick={goTo}
-        onStash={() => setStash({ fresh: [], hello: '' })}
-        onScan={() => setScan('scrap')}
-        home={home}
+        busy={stage === 'cutting'}
+        onPick={(id, name) => {
+          if (id !== cloth.id) leave(() => goTo(id, name))
+          else setSay(id === 'roll' ? 'New cloth is already on the table.' : `${name} is already on the table.`)
+        }}
+        onStash={() => leave(() => setStash({ fresh: [], hello: '' }))}
+        onScan={() => leave(() => setScan('scrap'))}
+        home={() => leave(home)}
       />
+      {ask && (
+        <AskSave
+          onSave={() => {
+            setAsk(null)
+            void keepLeft(ask)
+          }}
+          onDont={() => {
+            setAsk(null)
+            uncut()
+            ask()
+          }}
+          onCancel={() => setAsk(null)}
+        />
+      )}
 
       <aside className="drawer" aria-label="Garments and sizes">
         {current ? (
@@ -858,9 +894,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
             </span>
           </p>
         ) : (
-          <p className="say" role="status">
-            {say}
-          </p>
+          <p className="say">{say}</p>
         )}
       </main>
 
@@ -877,7 +911,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
         onNewCloth={toRoll}
         onCut={cut}
         onUncut={uncut}
-        onKeepLeft={keepLeft}
+        onKeepLeft={() => void keepLeft()}
         onPrint={() => {
           if (stage === 'cut') uncut()
           setSel(null)

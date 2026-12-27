@@ -5,6 +5,7 @@ import { Pt, bounds, centre, innerPoint, inside, toPath } from './geometry'
 import { Flaw, MyPart, MyPattern, MyScrap } from './library'
 import { Photo, flatten, locateSheet, mapper, openPhoto, traceCloth } from './photo'
 import { play } from './sound'
+import { announce } from './toast'
 import { Quad, longSideFirst, refineSheet, runsOff, sane, simplify, warpBetween } from './vision'
 import scrapPhoto from './samples/scrap.jpg'
 import patternPhoto from './samples/pattern.jpg'
@@ -39,7 +40,11 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
   const [step, setStep] = useState<Step>('photo'),
     [photo, setPhoto] = useState<Photo | null>(null),
     [busy, setBusy] = useState(''),
-    [note, setNote] = useState('')
+    [note, write] = useState('')
+  const setNote = (s: string) => {
+    write(s)
+    if (s) announce(s)
+  }
   const [sheet, setSheet] = useState<keyof typeof SHEETS>('a4'),
     [quad, setQuad] = useState<Quad | null>(null)
   const [taps, setTaps] = useState<{ cloth: Pt[]; table: Pt[] }>({ cloth: [], table: [] }),
@@ -972,7 +977,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
             aria-hidden="true"
           />
         )}
-        <p className="say" role="status">
+        <p className="say" role={busy ? 'status' : undefined}>
           {busy ? (
             <span className="stitching">
               <svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">

@@ -7,25 +7,24 @@ import { clothPath } from './Stash'
 type Props = {
   cloths: Cloth[]
   current: string
-  /** Busy while the engine searches or the scissors cut, when changing cloth would pull it out from under them. */
+  /** Busy for the few seconds the scissors are moving. */
   busy: boolean
-  planning: boolean
   onPick: (id: string, name: string) => void
   onStash: () => void
   onScan: () => void
   home: () => void
 }
-export default function TopBar({ cloths, current, busy, planning, onPick, onStash, onScan, home }: Props) {
+export default function TopBar({ cloths, current, busy, onPick, onStash, onScan, home }: Props) {
   const sound = useSound()
   return (
     <header>
       <h1>
-        <button className="home" aria-label="Offcut, about this app" onClick={home}>
+        <button className="home" aria-label="Offcut, about this app" disabled={busy} onClick={home}>
           <Logo />
         </button>
       </h1>
       <div className="cloths" role="group" aria-label="Choose the cloth">
-        <button className="scanbtn plainbtn" disabled={!planning} onClick={() => onStash()}>
+        <button className="scanbtn plainbtn" disabled={busy} onClick={onStash}>
           Stash, {cloths.length}
         </button>
         <div className="thumbs">
@@ -55,7 +54,7 @@ export default function TopBar({ cloths, current, busy, planning, onPick, onStas
               )
             })}
         </div>
-        <button className="scanbtn" disabled={!planning} onClick={() => onScan()}>
+        <button className="scanbtn" disabled={busy} onClick={onScan}>
           Scan a scrap
         </button>
         <button

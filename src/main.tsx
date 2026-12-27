@@ -5,6 +5,7 @@ import { Guard } from './Guard'
 import { openLibrary } from './library'
 import Landing from './Landing'
 import './styles.css'
+import { Toasts } from './toast'
 
 const seen = () => {
   try {
@@ -49,6 +50,7 @@ openLibrary().finally(() =>
   createRoot(document.getElementById('root')!).render(
     <Guard>
       <Root />
+      <Toasts />
     </Guard>,
   ),
 )
