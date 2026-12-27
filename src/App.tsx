@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { Bolt, Fabrics, Scissors } from './art'
-import { Board, Order, Piece, newId, oneWayOf, partOf, piecesFor, rollOf } from './data'
-import { GarmentList, SizeSheet, Unit } from './Drawer'
-import { Measures, garment, inWords } from './garments'
+import { Board, Order, Piece, newId, oneWayOf, partOf, partsOf, piecesFor, rollOf } from './data'
+import { ClothStep, WidthStep } from './ClothStep'
+import { GarmentList, SizeSheet, Unit, Ways } from './Drawer'
+import { Answer, Job } from './fits'
+import { Flow, before, useFlow } from './flow'
+import { Measures, garment, sizeOf } from './garments'
 import { bounds, inside, pointAlong, toPath } from './geometry'
 import {
   Status,
@@ -24,34 +27,64 @@ import { Layout, nester, simpleRows } from './nest'
 import { PieceView } from './PieceView'
 import Ticket from './Ticket'
 import TopBar from './TopBar'
-import { list, missing, nameOf } from './words'
+import { list, missing, nameOf, sizeWord } from './words'
 import Print from './Print'
 import { settle as moveAside, leftovers } from './leftovers'
 import { crop } from './photo'
 import { orderName } from './sheets'
 import { play } from './sound'
 import Stash, { clothPath, colourOf } from './Stash'
-import { Idea } from './recommend'
-import Scan, { ScanKind } from './Scan'
-import { makeOrder, useBook, useTable } from './store'
+import Home from './Home'
+import { t } from './i18n'
+import { At, Step, go, isStep, setGuard, useAt } from './route'
+import Scan from './Scan'
+import { Bar, FlowSteps } from './Steps'
+import { empty, makeOrder, useBook, useTable } from './store'
 import { think } from './think'
 import { AskSave } from './Ask'
 import { announce, hideToast } from './toast'
+import { useFits } from './useFits'
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 if (still) gsap.globalTimeline.timeScale(1000)
 type Drag = { piece: Piece; fresh: boolean; moved: boolean; dx: number; dy: number; sx: number; sy: number }
 
-export default function App({ startScan = false, home }: { startScan?: boolean; home: () => void }) {
+/** The garments and pieces of a board, without one garment. */
+const without = (b: Board, id: string): Board => ({
+  ...b,
+  orders: b.orders.filter(o => o.id !== id),
+  pieces: b.pieces.filter(p => p.order !== id),
+})
+
+export default function App() {
   const lib = useLibrary()
   const { cloth, board, boards, roll, canUndo, canRedo, send } = useTable(lib.cloths)
-  const [scan, setScan] = useState<ScanKind | null>(startScan ? 'scrap' : null),
-    [printing, setPrinting] = useState(false),
-    [stash, setStash] = useState<{ fresh: string[]; hello: string } | null>(null)
+  const at = useAt(),
+    { flow: chosenFlow, draft, change: keepFlow } = useFlow()
+  const [fresh, setFresh] = useState<{ fresh: string[]; hello: string }>({ fresh: [], hello: '' })
   const { orders, pieces } = board
+  /** Old links, and links to a step that has nothing to show yet, open the nearest step that does. */
+  const place: At =
+      at === 'table'
+        ? orders.length
+          ? 'layout'
+          : 'home'
+        : at === 'size' && !draft
+          ? 'garment'
+          : at === 'cut' && !orders.length
+            ? 'layout'
+            : at,
+    step: Step | null = isStep(place) ? place : null
+  // Once a cloth is on the table, the cloth itself says which way in this was.
+  const flow: Flow = chosenFlow === 'order' || step === 'cloth' ? chosenFlow : cloth.roll ? 'new' : 'scrap'
+  /** Where the scan, print and cloth pieces screens return to. */
+  const base = useRef<At>('home')
+  useEffect(() => {
+    if (place === 'home' || isStep(place)) base.current = place
+  }, [place])
+  const back = () => go(base.current)
   const { book, write: writeBook, keep, forget } = useBook()
   const [sel, setSel] = useState<string | null>(null)
-  const [open, setOpen] = useState<string | null>(null)
   const [unit, setUnit] = useState<Unit>('in')
   const [drag, setDrag] = useState<Drag | null>(null)
   const [settle, setSettle] = useState<{ id: string; dx: number; dy: number } | null>(null)
@@ -60,7 +93,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
   const [live, setLive] = useState<Piece[] | null>(null),
     [tries, setTries] = useState(0)
   const halt = useRef<(() => void) | null>(null)
-  const [say, write] = useState('Pick a garment, then change its size to suit your customer.')
+  const [say, write] = useState('')
   const setSay = useCallback((text: string) => {
     write(text)
     if (text) announce(text)
@@ -76,16 +109,67 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
     dragRef = useRef<Drag | null>(null)
   dragRef.current = drag
   const plan = stage === 'plan',
-    current = orders.find(o => o.id === open)
+    /** Pieces can be moved by hand in the Layout step only. */
+    hands = plan && step === 'layout'
+
+  // ---- The Size step: does this garment, at this size, fit beside what is already on the cloth? ----
+  const sizing = step === 'size' && flow !== 'order' ? draft : null,
+    rest = useMemo(() => (draft ? without(board, draft.order.id) : board), [board, draft?.order.id]),
+    fixed = useMemo(() => shapes(rest.pieces, rest.orders), [rest])
+  const sizeJobs = useMemo<Job[] | null>(() => {
+      if (!sizing || cloth.roll) return null
+      const g = garment(sizing.order.garment)
+      return Object.keys(g.sizes).map(s => ({
+        key: s,
+        order: { ...sizing.order, size: s, who: '', m: sizeOf(g, s) },
+        orders: rest.orders,
+        fixed,
+      }))
+    }, [sizing?.order.id, sizing?.order.garment, cloth, rest, fixed]),
+    sizeFits = useFits(cloth, sizeJobs)
+  // A standard size is already being checked above. Only other measurements need a check of their own.
+  const ownJobs = useMemo<Job[] | null>(
+      () =>
+        sizing && (cloth.roll || !sizing.order.size)
+          ? [{ key: '', order: sizing.order, orders: rest.orders, fixed }]
+          : null,
+      [sizing?.order, cloth, rest, fixed],
+    ),
+    ownFit = useFits(cloth, ownJobs)
+  const result: Answer | null | undefined = !sizing
+    ? undefined
+    : ownJobs
+      ? ownFit.got['']
+      : sizeFits.got[sizing.order.size]
+  const areaOf = (o: Order) => partsOf(o).reduce((n, p) => n + p.area * p.qty, 0)
+  /** The biggest standard size, smaller than this garment, that fits. */
+  const smallerOf = (o: Order, got: Record<string, Answer | null | undefined>, busy: boolean) => {
+    const g = garment(o.garment),
+      now = areaOf(o),
+      found = Object.keys(g.sizes)
+        .filter(s => got[s]?.whole && areaOf({ ...o, m: sizeOf(g, s) }) < now - 1)
+        .pop()
+    return busy ? undefined : (found ?? null)
+  }
+  // In the Size step the mat shows how the garment would lie, before anything is placed.
+  const seen = useMemo<Board>(
+    () =>
+      sizing
+        ? { ...rest, orders: [...rest.orders, sizing.order], pieces: [...rest.pieces, ...(result?.pieces ?? [])] }
+        : live
+          ? { ...board, pieces: live }
+          : board,
+    [sizing, rest, result, live, board],
+  )
 
   // While dragging, show the piece under the finger in place of its saved position.
   const laid = useMemo(
     () =>
       shapes(
-        drag?.moved ? [...pieces.filter(p => p.id !== drag.piece.id), { ...drag.piece, on: true }] : (live ?? pieces),
-        orders,
+        drag?.moved ? [...pieces.filter(p => p.id !== drag.piece.id), { ...drag.piece, on: true }] : seen.pieces,
+        seen.orders,
       ),
-    [pieces, live, orders, drag],
+    [pieces, seen, drag],
   )
   const status = useMemo(
     () =>
@@ -96,8 +180,8 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
   const resting = useMemo(() => shapes(pieces, orders), [pieces, orders])
   const good = laid.filter(s => status[s.piece.id] === 'ok'),
     bad = laid.length - good.length
-  const waiting = (live ?? pieces).filter(p => !p.on && p.id !== drag?.piece.id)
-  const goodArea = good.reduce((t, s) => t + partOf(s.piece, orders).area, 0)
+  const waiting = seen.pieces.filter(p => !p.on && p.id !== drag?.piece.id)
+  const goodArea = good.reduce((n, s) => n + partOf(s.piece, seen.orders).area, 0)
   const metres = cloth.roll ? toBuy(laid, cloth) : 0,
     clothW = cloth.roll ? board.width * 2.54 : 0
   const used = cloth.roll
@@ -105,7 +189,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
       ? Math.round((goodArea / (metres * 100 * clothW)) * 100)
       : 0
     : Math.round((goodArea / cloth.area) * 100)
-  const offGrain = good.filter(s => !onGrain(s.piece, cloth, partOf(s.piece, orders).anyWay)).length,
+  const offGrain = good.filter(s => !onGrain(s.piece, cloth, partOf(s.piece, seen.orders).anyWay)).length,
     upside = good.filter(s => wrongWayUp(s.piece, cloth)).length
   // The yardstick: how much a tailor would use laying the same pieces in straight rows.
   const rowsNeed = useMemo(
@@ -135,12 +219,12 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
     const edge = Math.max(
         clothW * 1.15,
         extent(shapes(pieces, orders), cloth) + 26,
-        live ? extent(shapes(live, orders), cloth) + 26 : 0,
+        extent(shapes(seen.pieces, seen.orders), cloth) + 26,
       ),
       w = edge * 1.12 + 6,
       u = w / 100
     return { x: -4 * u, y: -5 * u, w: w + 1 * u, h: clothW + 16 * u, u, edge }
-  }, [cloth, clothW, pieces, live, orders])
+  }, [cloth, clothW, pieces, orders, seen])
   const clothD = cloth.roll ? `M0 0H${view.edge}V${clothW}H0Z` : clothPath(cloth)
   const tapeY = cloth.roll ? clothW + 5 * view.u : view.h - 5 * view.u
 
@@ -154,42 +238,52 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
   }
 
   // ---- Garments ----
-  const report = (o: Order, next: Piece[]) => {
-    const off = next.filter(p => p.order === o.id && !p.on)
-    return off.length ? `${nameOf(o)}: no room for ${missing(off, [o])}.` : `${nameOf(o)}: every piece fits.`
+  /** Opens the Size step. Nothing goes on the cloth until "Place on cloth". */
+  const pick = (id: string, found?: Answer) => {
+    // Coming back to the same garment keeps the measurements already chosen.
+    if (draft?.order.garment !== id || orders.some(o => o.id === draft.order.id))
+      keepFlow({ draft: { order: found ? { ...found.order, id: newId() } : makeOrder(id), on: null } })
+    go('size')
   }
-  const add = (id: string, found?: Idea) => {
-    // An idea arrives with the layout that proved it fits, so use that rather than working it out again.
-    const o = found ? { ...found.order, id: newId() } : makeOrder(id),
-      all = [...orders, o]
-    const next = [
-      ...pieces,
-      ...(found
-        ? found.pieces.map(p => ({ ...p, id: p.id.replace(found.order.id, o.id), order: o.id }))
-        : arrange(piecesFor(o), all, cloth, shapes(pieces, orders))),
-    ]
-    save({ orders: all, pieces: next })
-    setOpen(o.id)
+  /** Changes the size of a garment that is already on this cloth. */
+  const edit = (o: Order) => {
+    keepFlow({ draft: { order: o, on: cloth.id }, flow: 'scrap' })
+    go('size')
+  }
+  const size = (m: Measures, s: string, who = '') =>
+    draft && keepFlow({ draft: { ...draft, order: { ...draft.order, m, size: s, who } } })
+  /** Puts a garment on a cloth, taking it off the one it was on. Pieces laid by hand stay put if they still fit. */
+  const placeOn = (id: string, o: Order, from: string | null, found?: Piece[]) => {
+    const b = boards[id] ?? empty(),
+      c = oneWayOf(id === 'roll' ? rollOf(b.width) : lib.cloths.find(q => q.id === id)!, b.oneWay),
+      was = b.orders.find(q => q.id === o.id),
+      all = was ? b.orders.map(q => (q.id === o.id ? o : q)) : [...b.orders, o],
+      mine = b.pieces.filter(p => p.order === o.id),
+      others = b.pieces.filter(p => p.order !== o.id),
+      now = shapes(b.pieces, all),
+      same = !!was && JSON.stringify(was.m) === JSON.stringify(o.m),
+      stay =
+        mine.length > 0 &&
+        mine.every(p => p.on) &&
+        (same || !c.roll) &&
+        now.filter(s => s.piece.order === o.id).every(s => check(s.o, s.piece.id, c, now) === 'ok')
+    const next = stay ? mine : (found ?? arrange(piecesFor(o), all, c, shapes(others, all)))
+    const changed: Record<string, Board> = { [id]: { ...b, orders: all, pieces: [...others, ...next] } }
+    if (from && from !== id && boards[from]) changed[from] = without(boards[from], o.id)
+    send({ type: 'boards', boards: changed, cloth: id })
+    keepFlow({ draft: { order: o, on: id } })
     setSel(null)
     setSettle(null)
-    setSay(report(o, next))
-    play(next.some(p => p.order === o.id && !p.on) ? 'wrong' : 'paper')
+    const whole = next.every(p => p.on)
+    setSay(whole ? t('say.placed', { name: nameOf(o) }) : t('say.partly', { name: nameOf(o) }))
+    play(whole ? 'paper' : 'wrong')
+    go('layout')
   }
-  /** Redraws one garment at a new size. Its pieces stay put if they still fit, and are laid again if not. */
-  const resize = (o: Order, m: Measures, size: string, who = size ? '' : o.who) => {
-    const all = orders.map(q => (q.id === o.id ? { ...o, m, size, who } : q)),
-      mine = pieces.filter(p => p.order === o.id),
-      others = pieces.filter(p => p.order !== o.id)
-    const now = shapes(pieces, all),
-      fits =
-        !cloth.roll &&
-        mine.every(p => p.on) &&
-        now.filter(s => s.piece.order === o.id).every(s => check(s.o, s.piece.id, cloth, now) === 'ok')
-    const again = fits ? mine : arrange(mine, all, cloth, shapes(others, all)),
-      next = [...others, ...again]
-    save({ orders: all, pieces: next })
-    setSettle(null)
-    setSay(report({ ...o, m }, next))
+  const placeDraft = () => draft && placeOn(cloth.id, draft.order, draft.on, result?.pieces)
+  /** Looks through the saved cloth pieces for one this garment fits. */
+  const findCloth = (o: Order, on: string | null) => {
+    keepFlow({ flow: 'order', draft: { order: o, on } })
+    go('cloth')
   }
   /** Searches for the best layout of everything on this cloth, showing each improvement as it's found. */
   const tidy = () => {
@@ -260,8 +354,8 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
     setSay(on ? 'Every piece now faces the same way as the print.' : 'Pieces can lie either way up again.')
   }
   const drop = (o: Order) => {
-    save({ orders: orders.filter(q => q.id !== o.id), pieces: pieces.filter(p => p.order !== o.id) })
-    setOpen(null)
+    save(without(board, o.id))
+    if (draft?.order.id === o.id) keepFlow({ draft: null })
     setSel(null)
     setSay(`${nameOf(o)} removed. Undo brings it back.`)
   }
@@ -284,7 +378,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
       cloth: 'roll',
       board: { ...roll, orders: all, pieces: arrange(all.flatMap(piecesFor), all, c) },
     })
-    setOpen(null)
+    keepFlow({ flow: 'new' })
     setSel(null)
     setSettle(null)
     setSay('Moved to new cloth from the roll.')
@@ -314,7 +408,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
 
   // ---- Dragging: one set of window listeners serves the ticket and the mat ----
   const grab = (e: React.PointerEvent, piece: Piece, fresh: boolean) => {
-    if (!plan || e.button) return
+    if (!hands || e.button) return
     const c = toCm(e)
     setSettle(null)
     if (!fresh) setSel(piece.id)
@@ -402,7 +496,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
   }, [drag !== null, board, cloth, view])
 
   const change = (fn: (p: Piece) => Piece) => {
-    if (!chosen || !plan) return
+    if (!chosen || !hands) return
     const n = inReach(fn(chosen))
     setSettle(null)
     put(n)
@@ -416,7 +510,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
       setSay(`${partOf(chosen, orders).name} set aside.`)
     }
   }
-  const step = (type: 'undo' | 'redo') => {
+  const rewind = (type: 'undo' | 'redo') => {
     send({ type })
     setSettle(null)
     setSay(type === 'undo' ? 'Undone.' : 'Redone.')
@@ -424,12 +518,12 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!plan || (e.target as Element).closest('input')) return
+      if (!hands || ask || (e.target as Element).closest('input')) return
       const k = e.key.toLowerCase(),
         d = e.shiftKey ? 2 : 0.5
       if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'y')) {
         e.preventDefault()
-        step(k === 'y' || e.shiftKey ? 'redo' : 'undo')
+        rewind(k === 'y' || e.shiftKey ? 'redo' : 'undo')
         return
       }
       if (e.metaKey || e.ctrlKey || e.altKey || !chosen) return
@@ -452,7 +546,9 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
   })
 
   // ---- Chalk draws itself around each new cloth ----
+  const matUp = !!step && step !== 'cloth' && !(step !== 'layout' && step !== 'cut' && flow === 'order')
   useLayoutEffect(() => {
+    if (!matUp) return
     const t = gsap.fromTo(
       chalk.current,
       { strokeDashoffset: 1 },
@@ -461,7 +557,15 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
     return () => {
       t.progress(1).kill()
     }
-  }, [cloth.id])
+  }, [cloth.id, matUp])
+  // Printing takes the mat away. When it returns, a cloth that was cut must still look cut.
+  useLayoutEffect(() => {
+    if (!matUp || stage !== 'cut') return
+    for (const { piece } of good) {
+      gsap.set(svg.current!.querySelector(`[data-hole="${piece.id}"]`), { attr: { opacity: 1 } })
+      gsap.set(svg.current!.querySelector(`[data-id="${piece.id}"]`), { x: 1.1 * view.u, y: -1.6 * view.u })
+    }
+  }, [matUp])
 
   // ---- The cut: scissors, then pieces lift, then the tape pulls out ----
   const cut = () => {
@@ -528,17 +632,24 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
   }
   const uncut = () => {
     cutting.current?.kill()
-    gsap.set(svg.current!.querySelectorAll('.piece'), { clearProps: 'all', attr: { transform: '' } })
-    gsap.set(svg.current!.querySelectorAll('[data-hole]'), { attr: { opacity: 0 } })
-    gsap.set(tape.current, { attr: { width: 0 } })
+    // The mat isn't there when leaving from the print screen.
+    if (svg.current) {
+      gsap.set(svg.current.querySelectorAll('.piece'), { clearProps: 'all', attr: { transform: '' } })
+      gsap.set(svg.current.querySelectorAll('[data-hole]'), { attr: { opacity: 0 } })
+      gsap.set(tape.current, { attr: { width: 0 } })
+      blades.current?.setAttribute('visibility', 'hidden')
+    }
     setStage('plan')
     setSay('Pieces are back on the cloth.')
+  }
+  function nameOfCloth(id: string) {
+    return id === 'roll' ? t('cloth.new') : lib.cloths.find(c => c.id === id)?.name
   }
   const removeCloth = (id: string) => {
     const next = lib.cloths.find(c => c.id !== id)?.id ?? 'roll'
     void lib.dropScrap(id)
     send({ type: 'forget', id, next: id === cloth.id ? next : cloth.id })
-    setOpen(null)
+    if (draft?.on === id) keepFlow({ draft: null })
     setSel(null)
   }
   /** After a real cut: swaps the cloth for the pieces that are left of it. */
@@ -546,7 +657,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
     const outs = good.map(s => s.o),
       from = lib.scraps.find(s => s.id === cloth.id),
       info = from ?? SAMPLES[cloth.id] ?? { colour: 'blue' },
-      base = (cloth.roll ? `${list(orders.map(nameOf))} cloth` : cloth.name).replace(/, leftover.*$/, '').slice(0, 24)
+      stem = (cloth.roll ? `${list(orders.map(nameOf))} cloth` : cloth.name).replace(/, leftover.*$/, '').slice(0, 24)
     const lefts = leftovers(cloth, outs, metres * 100).slice(0, 8),
       what = list(orders.map(orderName)).slice(0, 80),
       now = Date.now()
@@ -555,7 +666,7 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
         const { go, edge, gaps } = moveAside(l, cloth.roll),
           s: MyScrap = {
             id: newId(),
-            name: `${base}, leftover${lefts.length > 1 ? ` ${i + 1}` : ''}`,
+            name: `${stem}, leftover${lefts.length > 1 ? ` ${i + 1}` : ''}`,
             edge,
             gaps,
             flaws: cloth.flaws.filter(f => inside(f.at, l.edge)).map(f => ({ ...f, at: go(f.at) })),
@@ -576,15 +687,19 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
     if (from)
       send({ type: 'forget', id: from.id, next: made[0]?.id ?? lib.cloths.find(c => c.id !== from.id)?.id ?? 'roll' })
     else send({ type: 'board', board: { ...board, orders: [], pieces: [] } })
-    setOpen(null)
     setSel(null)
-    if (!then) setStash({ fresh: made.map(m => m.id), hello: '' })
+    keepFlow({ draft: null })
+    if (!then) {
+      base.current = 'home'
+      setFresh({ fresh: made.map(m => m.id), hello: '' })
+      go('pieces')
+    }
     const ok = await kept,
       hello = `${made.length ? `Saved ${made.length} ${made.length === 1 ? 'leftover' : 'leftovers'}.` : 'Nothing big enough was left to keep.'}${from ? ` ${from.name} is used up.` : ''}${ok ? '' : ' This browser is out of space, so they last only until you close the page.'}`
     if (then) {
       then()
       setSay(hello)
-    } else setStash({ fresh: made.map(m => m.id), hello })
+    } else setFresh({ fresh: made.map(m => m.id), hello })
   }
   /** Every way off the table goes through here, so a cut cloth is never lost without asking. */
   const leave = (go: () => void) => {
@@ -596,260 +711,176 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
     if (stage === 'cutting') uncut()
     go()
   }
+  // The browser's own Back button asks too.
+  useEffect(() => {
+    setGuard(to => {
+      if (stage === 'cut' && to !== 'cut' && to !== 'print') {
+        leave(() => go(to))
+        return false
+      }
+      if (stage === 'cutting') uncut()
+      if (stage === 'thinking') halt.current?.()
+      return true
+    })
+    return () => setGuard(null)
+  })
+  /** Puts a cloth on the table and opens the step that comes next for it. */
   const goTo = (id: string, name: string) => {
     setSel(null)
-    setOpen(null)
     setSettle(null)
-    send({ type: 'cloth', id })
-    setSay(id === 'roll' ? 'New cloth from the roll. Pick a garment to see how much to buy.' : `${name} on the table.`)
+    if (id !== cloth.id) send({ type: 'cloth', id })
+    keepFlow({ flow: id === 'roll' ? 'new' : 'scrap' })
+    if (id === 'roll') go('cloth')
+    else {
+      go(boards[id]?.orders.length ? 'layout' : 'garment')
+      setSay(t('say.cloth', { name }))
+    }
   }
+  const openPieces = () =>
+    leave(() => {
+      setFresh({ fresh: [], hello: '' })
+      go('pieces')
+    })
+  const goBack = () => {
+    const b = step && before(flow, step)
+    leave(() => {
+      // From the layout, "Size" can only be shown for a garment that is still there.
+      if (step === 'layout' && !orders.some(o => o.id === draft?.order.id)) go('garment')
+      else go(b ?? 'home')
+    })
+  }
+  const start = (f: Flow) => {
+    keepFlow({ flow: f, ...(f === 'order' ? { draft: null } : {}) })
+    if (f === 'new' && !cloth.roll) send({ type: 'cloth', id: 'roll' })
+    go(f === 'order' ? 'garment' : 'cloth')
+  }
+  /** The work to go on with: this cloth if anything is on it, or else another that has something. */
+  const lastId = orders.length ? cloth.id : Object.keys(boards).find(i => boards[i].orders.length && nameOfCloth(i)),
+    last = lastId
+      ? {
+          what: t('home.last', {
+            what: list(boards[lastId].orders.map(nameOf)),
+            cloth: nameOfCloth(lastId)!,
+          }),
+          go: () => {
+            if (lastId !== cloth.id) send({ type: 'cloth', id: lastId })
+            keepFlow({ flow: lastId === 'roll' ? 'new' : 'scrap' })
+            go('layout')
+          },
+        }
+      : null
 
   const tu = cloth.roll ? 1 : view.u,
     every = cloth.roll ? 20 : 10,
     tapeLen = cloth.roll ? view.edge : 100,
     ticks = cloth.roll ? 5 : 2
-  if (stash)
-    return (
-      <Stash
-        lib={lib}
-        boards={boards}
-        fresh={stash.fresh}
-        hello={stash.hello}
-        book={book}
-        writeBook={writeBook}
-        onClose={() => {
-          setStash(null)
-          setSay('Back at the table.')
+  const mat = () => (
+    <main>
+      <svg
+        ref={svg}
+        className={`mat ${stage}`}
+        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+        role="group"
+        aria-label={`Cutting mat with ${cloth.name}`}
+        onPointerDown={e => {
+          if (!(e.target as Element).closest('.piece')) setSel(null)
         }}
-        onScan={() => {
-          setStash(null)
-          setScan('scrap')
-        }}
-        onRemove={removeCloth}
-        onOpen={id => {
-          setStash(null)
-          goTo(id, lib.cloths.find(c => c.id === id)!.name)
-        }}
-        onUse={(id, o, next) => {
-          const b = boards[id] ?? { orders: [], pieces: [], width: 44 }
-          send({ type: 'board', cloth: id, board: { ...b, orders: [...b.orders, o], pieces: [...b.pieces, ...next] } })
-          setStash(null)
-          setSel(null)
-          setSettle(null)
-          setOpen(o.id)
-          setSay(report(o, next))
-        }}
-      />
-    )
-  if (printing)
-    return (
-      <Print
-        board={board}
-        cloth={cloth}
-        onClose={() => {
-          setPrinting(false)
-          setSay('Back at the table.')
-        }}
-      />
-    )
-  if (scan)
-    return (
-      <Scan
-        kind={scan}
-        patterns={lib.patterns}
-        busyIds={Object.values(boards).flatMap(b => b.orders.map(o => o.garment))}
-        onCancel={() => setScan(null)}
-        onScrap={async s => {
-          const colour = s.img && (await colourOf(s.img)),
-            kept = lib.addScraps([{ ...s, colour: colour || undefined, added: Date.now() }])
-          setScan(null)
-          goTo(s.id, s.name)
-          setSay(
-            (await kept)
-              ? `${s.name} is on the table and saved in your stash.`
-              : `${s.name} is on the table, but this browser is out of space, so it lasts only until you close the page.`,
-          )
-        }}
-        onPattern={async p => {
-          const kept = lib.putPattern(p)
-          setScan(null)
-          setSay(
-            (await kept)
-              ? `${p.name} saved. Find it under Mine.`
-              : `${p.name} is ready under Mine, but this browser is out of space, so it lasts only until you close the page.`,
-          )
-        }}
-      />
-    )
-  return (
-    <div className="app">
-      <TopBar
-        cloths={lib.cloths}
-        current={cloth.id}
-        busy={stage === 'cutting'}
-        onPick={(id, name) => {
-          if (id !== cloth.id) leave(() => goTo(id, name))
-          else setSay(id === 'roll' ? 'New cloth is already on the table.' : `${name} is already on the table.`)
-        }}
-        onStash={() => leave(() => setStash({ fresh: [], hello: '' }))}
-        onScan={() => leave(() => setScan('scrap'))}
-        home={() => leave(home)}
-      />
-      {ask && (
-        <AskSave
-          onSave={() => {
-            setAsk(null)
-            void keepLeft(ask)
-          }}
-          onDont={() => {
-            setAsk(null)
-            uncut()
-            ask()
-          }}
-          onCancel={() => setAsk(null)}
-        />
-      )}
-
-      <aside className="drawer" aria-label="Garments and sizes">
-        {current ? (
-          <SizeSheet
-            order={current}
-            unit={unit}
-            setUnit={setUnit}
-            locked={!plan}
-            book={book}
-            onSize={(m, size, who) => resize(current, m, size, who)}
-            onBack={() => setOpen(null)}
-            onRemove={() => drop(current)}
-            onKeep={who => {
-              keep(who, current.garment, current.m)
-              save({ orders: orders.map(o => (o.id === current.id ? { ...o, who } : o)) })
-              setSay(`Saved ${who}'s ${inWords(garment(current.garment))} size on this device.`)
-            }}
-            onForget={who => {
-              forget(who)
-              setSay(`${who} deleted from your saved sizes.`)
-            }}
+      >
+        <Fabrics cloths={lib.cloths} />
+        <mask id="reveal" maskUnits="userSpaceOnUse" x="-50" y="-50" width="1000" height="400">
+          <path
+            ref={chalk}
+            d={clothD}
+            pathLength={1}
+            fill="none"
+            stroke="#fff"
+            strokeWidth={5 * view.u}
+            strokeDasharray="1 1"
           />
-        ) : (
-          <GarmentList
-            locked={!plan}
-            cloth={cloth}
-            orders={orders}
-            laid={resting}
-            onPick={add}
-            onClear={clear}
-            onScan={() => setScan('pattern')}
-            onDrop={dropPattern}
-          />
-        )}
-      </aside>
-
-      <main>
-        <svg
-          ref={svg}
-          className={`mat ${stage}`}
-          viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
-          role="group"
-          aria-label={`Cutting mat with ${cloth.name}`}
-          onPointerDown={e => {
-            if (!(e.target as Element).closest('.piece')) setSel(null)
-          }}
-        >
-          <Fabrics cloths={lib.cloths} />
-          <mask id="reveal" maskUnits="userSpaceOnUse" x="-50" y="-50" width="1000" height="400">
-            <path
-              ref={chalk}
-              d={clothD}
-              pathLength={1}
-              fill="none"
-              stroke="#fff"
-              strokeWidth={5 * view.u}
-              strokeDasharray="1 1"
-            />
-          </mask>
-          <path d={clothD} fillRule="evenodd" fill="#062d25" transform={`translate(${1.2 * view.u} ${1.7 * view.u})`} />
-          <path d={clothD} fillRule="evenodd" fill={`url(#${cloth.fabric})`} />
-          <g mask="url(#reveal)">
-            <path className="chalk" d={clothD} />
+        </mask>
+        <path d={clothD} fillRule="evenodd" fill="#062d25" transform={`translate(${1.2 * view.u} ${1.7 * view.u})`} />
+        <path d={clothD} fillRule="evenodd" fill={`url(#${cloth.fabric})`} />
+        <g mask="url(#reveal)">
+          <path className="chalk" d={clothD} />
+        </g>
+        {cloth.flaws.map((f, i) => (
+          <g key={i}>
+            {!cloth.photo && f.kind === 'stain' ? (
+              <ellipse cx={f.at[0]} cy={f.at[1]} rx={f.r * 0.6} ry={f.r * 0.75} fill="#6b3b2a" />
+            ) : (
+              f.kind === 'hole' && (
+                <circle cx={f.at[0]} cy={f.at[1]} r={f.r * 0.75} fill="#0d5a48" stroke="#062d25" strokeWidth=".5" />
+              )
+            )}
+            <circle className="flaw" cx={f.at[0]} cy={f.at[1]} r={f.r} />
           </g>
-          {cloth.flaws.map((f, i) => (
-            <g key={i}>
-              {!cloth.photo && f.kind === 'stain' ? (
-                <ellipse cx={f.at[0]} cy={f.at[1]} rx={f.r * 0.6} ry={f.r * 0.75} fill="#6b3b2a" />
-              ) : (
-                f.kind === 'hole' && (
-                  <circle cx={f.at[0]} cy={f.at[1]} r={f.r * 0.75} fill="#0d5a48" stroke="#062d25" strokeWidth=".5" />
-                )
-              )}
-              <circle className="flaw" cx={f.at[0]} cy={f.at[1]} r={f.r} />
+        ))}
+        {cloth.roll && (
+          <>
+            <g transform={`translate(${view.edge} 0)`}>
+              <Bolt h={clothW} u={view.u} />
             </g>
-          ))}
-          {cloth.roll && (
-            <>
-              <g transform={`translate(${view.edge} 0)`}>
-                <Bolt h={clothW} u={view.u} />
-              </g>
-              {metres > 0 && (
-                <path className="cutline" d={`M${metres * 100} ${-2.5 * view.u}V${clothW + 2.5 * view.u}`} />
-              )}
-            </>
-          )}
-          {laid.map(s => (
+            {metres > 0 && (
+              <path className="cutline" d={`M${metres * 100} ${-2.5 * view.u}V${clothW + 2.5 * view.u}`} />
+            )}
+          </>
+        )}
+        {laid.map(s => (
+          <path
+            key={s.piece.id}
+            data-hole={s.piece.id}
+            d={toPath(s.o)}
+            fill="#062d25"
+            opacity="0"
+            pointerEvents="none"
+          />
+        ))}
+        {laid.map(({ piece: p, o }, i) => (
+          <PieceView
+            key={p.id}
+            p={p}
+            part={partOf(p, seen.orders)}
+            world={o}
+            u={view.u}
+            grain={cloth.grain}
+            status={status[p.id]}
+            selected={sel === p.id && hands}
+            dim={!!sizing && seen.orders.length > 1 && p.order !== sizing.order.id}
+            held={drag?.piece.id === p.id && drag.moved}
+            order={i}
+            from={settle?.id === p.id ? settle : undefined}
+            onDown={e => grab(e, p, false)}
+            onFocus={() => hands && setSel(p.id)}
+          />
+        ))}
+        <Scissors ref={blades} />
+        <clipPath id="pull">
+          <rect ref={tape} x="0" y={tapeY} width="0" height={5 * view.u} />
+        </clipPath>
+        <g clipPath="url(#pull)">
+          <rect y={tapeY} width={tapeLen * tu} height={5 * view.u} fill="#ffd02e" />
+          {Array.from({ length: Math.ceil(tapeLen / ticks) }, (_, i) => (
             <path
-              key={s.piece.id}
-              data-hole={s.piece.id}
-              d={toPath(s.o)}
-              fill="#062d25"
-              opacity="0"
-              pointerEvents="none"
+              key={i}
+              d={`M${i * ticks * tu} ${tapeY}v${(i * ticks) % every ? 1.2 * view.u : 2.4 * view.u}`}
+              stroke="#17231f"
+              strokeWidth={0.25 * view.u}
             />
           ))}
-          {laid.map(({ piece: p, o }, i) => (
-            <PieceView
-              key={p.id}
-              p={p}
-              part={partOf(p, orders)}
-              world={o}
-              u={view.u}
-              grain={cloth.grain}
-              status={status[p.id]}
-              selected={sel === p.id && plan}
-              dim={!!current && orders.length > 1 && p.order !== current.id}
-              held={drag?.piece.id === p.id && drag.moved}
-              order={i}
-              from={settle?.id === p.id ? settle : undefined}
-              onDown={e => grab(e, p, false)}
-              onFocus={() => plan && setSel(p.id)}
-            />
+          {Array.from({ length: Math.floor(tapeLen / every) }, (_, i) => (
+            <text
+              key={i}
+              className="tapenum"
+              style={{ fontSize: `${2 * view.u}px` }}
+              x={(i + 1) * every * tu - 0.5 * view.u}
+              y={tapeY + 4.2 * view.u}
+            >
+              {(i + 1) * every}
+            </text>
           ))}
-          <Scissors ref={blades} />
-          <clipPath id="pull">
-            <rect ref={tape} x="0" y={tapeY} width="0" height={5 * view.u} />
-          </clipPath>
-          <g clipPath="url(#pull)">
-            <rect y={tapeY} width={tapeLen * tu} height={5 * view.u} fill="#ffd02e" />
-            {Array.from({ length: Math.ceil(tapeLen / ticks) }, (_, i) => (
-              <path
-                key={i}
-                d={`M${i * ticks * tu} ${tapeY}v${(i * ticks) % every ? 1.2 * view.u : 2.4 * view.u}`}
-                stroke="#17231f"
-                strokeWidth={0.25 * view.u}
-              />
-            ))}
-            {Array.from({ length: Math.floor(tapeLen / every) }, (_, i) => (
-              <text
-                key={i}
-                className="tapenum"
-                style={{ fontSize: `${2 * view.u}px` }}
-                x={(i + 1) * every * tu - 0.5 * view.u}
-                y={tapeY + 4.2 * view.u}
-              >
-                {(i + 1) * every}
-              </text>
-            ))}
-          </g>
-        </svg>
+        </g>
+      </svg>
+      {step === 'layout' && (
         <div className="tools" role="toolbar" aria-label="Table tools">
           {stage === 'thinking' ? (
             <button className="tidy" onClick={() => halt.current?.()}>
@@ -877,52 +908,303 @@ export default function App({ startScan = false, home }: { startScan?: boolean; 
             Set aside
           </button>
           <i />
-          <button disabled={!canUndo || !plan} onClick={() => step('undo')}>
+          <button disabled={!canUndo || !plan} onClick={() => rewind('undo')}>
             Undo
           </button>
-          <button disabled={!canRedo || !plan} onClick={() => step('redo')}>
+          <button disabled={!canRedo || !plan} onClick={() => rewind('redo')}>
             Redo
           </button>
         </div>
-        {stage === 'thinking' ? (
-          <p className="say">
-            <span className="stitching">
-              <svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M2 6H198" />
-              </svg>
-              {tries ? `Tried ${tries.toLocaleString('en-IN')} layouts` : 'Trying layouts'}
-            </span>
-          </p>
-        ) : (
-          <p className="say">{say}</p>
-        )}
-      </main>
-
-      <Ticket
-        key={cloth.id}
-        {...{ cloth, board, stage, open, metres, used, rowsNeed, waiting, bad, offGrain, upside, status }}
-        fits={good.length}
-        mine={lib.scraps.some(s => s.id === cloth.id)}
-        onOpen={setOpen}
-        onWidth={width}
-        onFacing={facing}
-        onGrab={(e, p) => grab(e, p, true)}
-        onPlace={placeByKey}
-        onNewCloth={toRoll}
-        onCut={cut}
-        onUncut={uncut}
-        onKeepLeft={() => void keepLeft()}
-        onPrint={() => {
-          if (stage === 'cut') uncut()
-          setSel(null)
-          setPrinting(true)
-        }}
-        onDelete={() => {
-          const n = cloth.name
-          removeCloth(cloth.id)
-          setSay(`${n} deleted.`)
-        }}
+      )}
+      {stage === 'thinking' ? (
+        <p className="say">
+          <span className="stitching">
+            <svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M2 6H198" />
+            </svg>
+            {tries ? `Tried ${tries.toLocaleString('en-IN')} layouts` : 'Trying layouts'}
+          </span>
+        </p>
+      ) : (
+        <p className="say">{say}</p>
+      )}
+    </main>
+  )
+  const screen = () => {
+    const top = (
+      <TopBar
+        cloths={lib.cloths}
+        current={place === 'cloth' && flow === 'scrap' && cloth.roll ? '' : cloth.id}
+        busy={stage === 'cutting'}
+        onPick={(id, name) => leave(() => goTo(id, name))}
+        onStash={openPieces}
+        onScan={() => leave(() => go('scan'))}
+        home={() => leave(() => go('home'))}
       />
-    </div>
+    )
+    if (place === 'home')
+      return (
+        <Home
+          last={last}
+          pieces={lib.cloths.length}
+          onStart={start}
+          onPieces={openPieces}
+          onAbout={() => go('about')}
+        />
+      )
+    if (place === 'pieces')
+      return (
+        <Stash
+          lib={lib}
+          boards={boards}
+          fresh={fresh.fresh}
+          hello={fresh.hello}
+          book={book}
+          writeBook={writeBook}
+          onClose={back}
+          onScan={() => go('scan')}
+          onRemove={removeCloth}
+          onOpen={id => goTo(id, nameOfCloth(id)!)}
+          onUse={(id, o, next) => {
+            keepFlow({ flow: 'scrap' })
+            placeOn(id, o, null, next)
+          }}
+        />
+      )
+    if (place === 'print') return <Print board={board} cloth={cloth} onClose={back} />
+    if (place === 'scan' || place === 'pattern')
+      return (
+        <Scan
+          key={place}
+          kind={place === 'scan' ? 'scrap' : 'pattern'}
+          patterns={lib.patterns}
+          busyIds={Object.values(boards).flatMap(b => b.orders.map(o => o.garment))}
+          onCancel={back}
+          onScrap={async s => {
+            const colour = s.img && (await colourOf(s.img)),
+              kept = lib.addScraps([{ ...s, colour: colour || undefined, added: Date.now() }])
+            goTo(s.id, s.name)
+            setSay(
+              (await kept)
+                ? `${s.name} is on the table and saved in your stash.`
+                : `${s.name} is on the table, but this browser is out of space, so it lasts only until you close the page.`,
+            )
+          }}
+          onPattern={async p => {
+            const kept = lib.putPattern(p)
+            back()
+            setSay(
+              (await kept)
+                ? `${p.name} saved. Find it under Mine.`
+                : `${p.name} is ready under Mine, but this browser is out of space, so it lasts only until you close the page.`,
+            )
+          }}
+        />
+      )
+    if (step === 'cloth' && flow === 'order' && draft)
+      return (
+        <Stash
+          head={
+            <>
+              {top}
+              <FlowSteps flow={flow} step={step} />
+            </>
+          }
+          order={draft.order}
+          lib={lib}
+          boards={boards}
+          fresh={[]}
+          hello=""
+          book={book}
+          writeBook={writeBook}
+          onClose={goBack}
+          onScan={() => go('scan')}
+          onRemove={removeCloth}
+          onOpen={() => {}}
+          onNew={() => placeOn('roll', draft.order, draft.on)}
+          onUse={(id, o, next) => placeOn(id, o, draft.on, next)}
+        />
+      )
+    if (step === 'cloth') {
+      const own = !cloth.roll
+      return (
+        <div className="app solo">
+          {top}
+          <FlowSteps flow={flow} step={step} />
+          {flow === 'new' ? (
+            <WidthStep width={board.width} onWidth={width} />
+          ) : (
+            <ClothStep cloths={lib.cloths} current={cloth.id} onPick={c => goTo(c.id, c.name)} />
+          )}
+          <Bar onBack={goBack}>
+            {flow === 'new' ? (
+              <button className="go" onClick={() => go('garment')}>
+                {t('step.next.garment')}
+              </button>
+            ) : (
+              <>
+                {own && (
+                  <button className="alt" onClick={() => go('scan')}>
+                    {t('cloth.scan.another')}
+                  </button>
+                )}
+                <button className="go" onClick={() => (own ? goTo(cloth.id, cloth.name) : go('scan'))}>
+                  {own ? t('cloth.use', { name: cloth.name }) : t('cloth.scan')}
+                </button>
+              </>
+            )}
+          </Bar>
+        </div>
+      )
+    }
+    const ways: Ways = {
+      smaller: draft ? smallerOf(draft.order, sizeFits.got, sizeFits.busy) : null,
+      onSmaller: s => size(sizeOf(garment(draft!.order.garment), s), s),
+      onOther: () => (cloth.roll ? go('cloth') : findCloth(draft!.order, draft!.on)),
+      onNew: () => {
+        send({ type: 'cloth', id: 'roll' })
+        keepFlow({ flow: 'new' })
+      },
+    }
+    return (
+      <div className={`app step-${step} ${matUp ? '' : 'solo'}`}>
+        {top}
+        <FlowSteps flow={flow} step={step!} />
+        {step === 'garment' && (
+          <aside className="drawer" aria-label={t('garment.title')}>
+            <GarmentList
+              cloth={flow === 'order' ? null : cloth}
+              orders={orders}
+              laid={resting}
+              onPick={pick}
+              onClear={clear}
+              onScan={() => go('pattern')}
+              onDrop={dropPattern}
+            />
+          </aside>
+        )}
+        {step === 'size' && draft && (
+          <aside className="drawer" aria-label={t('size.title')}>
+            <SizeSheet
+              key={draft.order.id}
+              order={draft.order}
+              cloth={flow === 'order' ? null : cloth}
+              sizes={sizeFits.got}
+              result={result}
+              metres={metres}
+              ways={ways}
+              placed={orders.some(o => o.id === draft.order.id)}
+              unit={unit}
+              setUnit={setUnit}
+              book={book}
+              onSize={size}
+              onKeep={who => {
+                keep(who, draft.order.garment, draft.order.m)
+                size(draft.order.m, draft.order.size, who)
+                setSay(t('say.kept', { who }))
+              }}
+              onForget={who => {
+                forget(who)
+                setSay(t('say.forgot', { who }))
+              }}
+              onAnyway={placeDraft}
+              onRemove={() => {
+                drop(draft.order)
+                go('layout')
+              }}
+            />
+          </aside>
+        )}
+        {matUp && mat()}
+        {(step === 'layout' || step === 'cut') && (
+          <Ticket
+            key={cloth.id}
+            {...{ cloth, board, stage, metres, used, rowsNeed, waiting, bad, offGrain, upside, status }}
+            open={null}
+            fits={good.length}
+            mine={lib.scraps.some(s => s.id === cloth.id)}
+            onOpen={id => edit(orders.find(o => o.id === id)!)}
+            onWidth={width}
+            onFacing={facing}
+            onGrab={(e, p) => grab(e, p, true)}
+            onPlace={placeByKey}
+            onNewCloth={toRoll}
+            onCut={cut}
+            onUncut={uncut}
+            onKeepLeft={() => void keepLeft()}
+            onPrint={() => {
+              setSel(null)
+              go('print')
+            }}
+            onDelete={() => {
+              const n = cloth.name
+              removeCloth(cloth.id)
+              go('home')
+              setSay(`${n} deleted.`)
+            }}
+          />
+        )}
+        <Bar onBack={goBack} backOff={stage === 'cutting'}>
+          {step === 'garment' ? (
+            orders.length > 0 && flow !== 'order' ? (
+              <button className="go" onClick={() => go('layout')}>
+                {t('step.next.layout')}
+              </button>
+            ) : (
+              <button className="go" disabled={!draft} onClick={() => go('size')}>
+                {draft ? t('step.next.size', { name: nameOf(draft.order) }) : t('garment.tap')}
+              </button>
+            )
+          ) : step === 'size' && draft ? (
+            flow === 'order' ? (
+              <button className="go" onClick={() => go('cloth')}>
+                {t('size.find')}
+              </button>
+            ) : result === undefined || result?.whole ? (
+              <button className="go" disabled={!result} onClick={placeDraft}>
+                {t(orders.some(o => o.id === draft.order.id) ? 'size.update' : 'size.place')}
+              </button>
+            ) : ways.smaller ? (
+              <button className="go" onClick={() => ways.onSmaller(ways.smaller!)}>
+                {t('way.smaller', { size: sizeWord(ways.smaller) })}
+              </button>
+            ) : (
+              <button className="go" onClick={cloth.roll ? ways.onOther : ways.onNew}>
+                {t(cloth.roll ? 'way.wider' : 'way.new')}
+              </button>
+            )
+          ) : (
+            <button
+              className="go"
+              onClick={() => {
+                keepFlow({ flow: 'scrap' })
+                go('garment')
+              }}
+            >
+              {t('layout.add')}
+            </button>
+          )}
+        </Bar>
+      </div>
+    )
+  }
+  return (
+    <>
+      {screen()}
+      {ask && (
+        <AskSave
+          onSave={() => {
+            setAsk(null)
+            void keepLeft(ask)
+          }}
+          onDont={() => {
+            setAsk(null)
+            uncut()
+            ask()
+          }}
+          onCancel={() => setAsk(null)}
+        />
+      )}
+    </>
   )
 }

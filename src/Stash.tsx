@@ -10,6 +10,10 @@ import { tryOrder } from './recommend'
 import { prepareSaving, saveFile } from './save'
 import { Book } from './store'
 import { announce } from './toast'
+import { t } from './i18n'
+import { orderSize } from './sheets'
+import { Bar } from './Steps'
+import { fullName } from './words'
 
 /** Outline with any cut-out places left open. Fill it with fillRule="evenodd". */
 export const clothPath = (c: Cloth) => toPath(c.edge ?? c.poly) + (c.gaps ?? []).map(g => toPath(g)).join('')
@@ -35,6 +39,11 @@ export async function colourOf(img: string): Promise<string | undefined> {
 }
 type Result = { pieces: Piece[]; missing: Piece[]; snug: number; order: Order }
 type Props = {
+  /** Given in the guided flow: the garment to find a cloth for, and the step header to show. */
+  order?: Order
+  head?: React.ReactNode
+  /** Uses new cloth instead. Guided flow only. */
+  onNew?: () => void
   lib: ReturnType<typeof useLibrary>
   boards: Record<string, Board>
   fresh: string[]
@@ -50,6 +59,9 @@ type Props = {
 const metre = (cm2: number) => (cm2 / 1e4).toFixed(2)
 
 export default function Stash({
+  order: wanted,
+  head: flowHead,
+  onNew,
   lib,
   boards,
   fresh,
@@ -62,7 +74,7 @@ export default function Stash({
   onClose,
   onRemove,
 }: Props) {
-  const [mode, setMode] = useState<'browse' | 'match'>('browse'),
+  const [mode, setMode] = useState<'browse' | 'match'>(wanted ? 'match' : 'browse'),
     [find, setFind] = useState(''),
     [colour, setColour] = useState(''),
     [kind, setKind] = useState(''),
@@ -74,8 +86,8 @@ export default function Stash({
     write(s)
     if (s) announce(s)
   }
-  const [g, setG] = useState('jhabla'),
-    [size, setSize] = useState(garment('jhabla').start),
+  const [g, setG] = useState(wanted?.garment ?? 'jhabla'),
+    [size, setSize] = useState(wanted ? '' : garment('jhabla').start),
     [results, setResults] = useState<Record<string, Result | null>>({}),
     [left, setLeft] = useState(0)
   const line = useRef<HTMLUListElement>(null),
@@ -110,7 +122,11 @@ export default function Stash({
   const ids = shown.map(c => c.id).join()
   const who = Object.keys(book).filter(n => book[n][g]),
     gm = garment(g),
-    m: Measures = size.startsWith('@') ? (book[size.slice(1)]?.[g] ?? sizeOf(gm, gm.start)) : sizeOf(gm, size)
+    m: Measures = wanted
+      ? wanted.m
+      : size.startsWith('@')
+        ? (book[size.slice(1)]?.[g] ?? sizeOf(gm, gm.start))
+        : sizeOf(gm, size)
   // ---- Matching: tries the order on every scrap, one at a time so the page stays quick ----
   useEffect(() => {
     if (mode !== 'match') return
@@ -124,8 +140,16 @@ export default function Stash({
         setLeft(0)
         return
       }
-      const b = boards[c.id],
-        order: Order = { id: `match-${i}`, garment: g, size: custom ? '' : size, who: custom ? size.slice(1) : '', m },
+      // A garment being moved doesn't get in its own way.
+      const all = boards[c.id],
+        b = all && {
+          ...all,
+          orders: all.orders.filter(o => o.id !== wanted?.id),
+          pieces: all.pieces.filter(p => p.order !== wanted?.id),
+        },
+        order: Order = wanted
+          ? { ...wanted, id: `match-${i}` }
+          : { id: `match-${i}`, garment: g, size: custom ? '' : size, who: custom ? size.slice(1) : '', m },
         r = tryOrder(order, oneWayOf(c, b?.oneWay), b?.orders ?? [], b ? shapes(b.pieces, b.orders) : [], 90)
       got[c.id] = r && { ...r, order }
       setResults({ ...got })
@@ -175,6 +199,20 @@ export default function Stash({
     info = chosen ? infoOf(chosen.id) : {},
     own = chosen && !(chosen.id in SAMPLES),
     res = pick ? results[pick] : null
+  /** Lays the order out on the chosen cloth. */
+  const take = () => {
+    if (!res || !chosen) return
+    const o = { ...res.order, id: wanted?.id ?? newId() }
+    onUse(
+      chosen.id,
+      o,
+      res.pieces.map(p => ({ ...p, id: p.id.replace(res.order.id, o.id), order: o.id })),
+    )
+  }
+  // In the guided flow the best cloth is chosen for them, so one tap goes on.
+  useEffect(() => {
+    if (wanted && top) setPick(p => p ?? top)
+  }, [top])
   const edit = (v: Info & { name?: string }) => {
     if (chosen)
       lib.editScrap(chosen.id, v).then(ok => {
@@ -221,42 +259,102 @@ export default function Stash({
   const total = lib.cloths.reduce((t, c) => t + c.area, 0),
     rescued = lib.cuts.filter(c => c.scrap).reduce((t, c) => t + c.area, 0)
 
+  const filters = (
+    <>
+      <label className="lab" htmlFor="find">
+        Search
+      </label>
+      <input
+        id="find"
+        type="search"
+        value={find}
+        placeholder="blue cotton, shelf 2"
+        onChange={e => setFind(e.target.value)}
+      />
+      <div className="swatches" role="group" aria-label="Colour">
+        {Object.keys(COLOURS)
+          .filter(c => lib.cloths.some(q => infoOf(q.id).colour === c))
+          .map(c => (
+            <button
+              key={c}
+              aria-label={c}
+              title={c}
+              aria-pressed={colour === c}
+              style={{ background: COLOURS[c] }}
+              onClick={() => setColour(colour === c ? '' : c)}
+            />
+          ))}
+      </div>
+      <div className="pair">
+        <select aria-label="Type of cloth" value={kind} onChange={e => setKind(e.target.value)}>
+          <option value="">Any cloth</option>
+          {KINDS.map(k => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
+        {mode === 'browse' && (
+          <select aria-label="Order" value={sort} onChange={e => setSort(e.target.value)}>
+            <option value="new">Newest first</option>
+            <option value="big">Biggest first</option>
+            <option value="small">Smallest first</option>
+            <option value="name">By name</option>
+          </select>
+        )}
+      </div>
+    </>
+  )
   return (
-    <div className="scan stash">
+    <div className={`scan stash ${wanted ? 'inflow' : ''}`}>
       <svg className="defs" aria-hidden="true">
         <Fabrics cloths={lib.cloths} />
       </svg>
-      <header>
-        <h1 className="logo">Offcut</h1>
-        <div className="two-tabs" role="group" aria-label="Stash">
-          <button
-            aria-pressed={mode === 'browse'}
-            onClick={() => {
-              setMode('browse')
-              setNote('')
-            }}
-          >
-            All scraps
+      {flowHead ?? (
+        <header>
+          <h1 className="logo">Offcut</h1>
+          <div className="two-tabs" role="group" aria-label="Stash">
+            <button
+              aria-pressed={mode === 'browse'}
+              onClick={() => {
+                setMode('browse')
+                setNote('')
+              }}
+            >
+              All scraps
+            </button>
+            <button
+              aria-pressed={mode === 'match'}
+              onClick={() => {
+                setMode('match')
+                setNote('')
+              }}
+            >
+              Match an order
+            </button>
+          </div>
+          <button className="quit" onClick={onClose}>
+            Back to the table
           </button>
-          <button
-            aria-pressed={mode === 'match'}
-            onClick={() => {
-              setMode('match')
-              setNote('')
-            }}
-          >
-            Match an order
-          </button>
-        </div>
-        <button className="quit" onClick={onClose}>
-          Back to the table
-        </button>
-      </header>
+        </header>
+      )}
       <aside className="guide">
         <h2 ref={head} tabIndex={-1}>
-          {mode === 'match' ? 'Which scrap will do?' : 'Your stash'}
+          {wanted ? t('match.title') : mode === 'match' ? 'Which scrap will do?' : 'Your stash'}
         </h2>
-        {mode === 'match' ? (
+        {wanted ? (
+          <>
+            <p>
+              <b>
+                {fullName(g)}, {orderSize(wanted)}
+              </b>
+            </p>
+            <p>{t('match.hint')}</p>
+            {!left && !whole && (
+              <button className="alt" onClick={onNew}>
+                {t('way.new')}
+              </button>
+            )}
+          </>
+        ) : mode === 'match' ? (
           <>
             <p>
               Choose what you need to make. Every scrap is tried, and the snuggest fit comes first so big scraps are
@@ -323,46 +421,14 @@ export default function Stash({
             )}
           </p>
         )}
-        <label className="lab" htmlFor="find">
-          Search
-        </label>
-        <input
-          id="find"
-          type="search"
-          value={find}
-          placeholder="blue cotton, shelf 2"
-          onChange={e => setFind(e.target.value)}
-        />
-        <div className="swatches" role="group" aria-label="Colour">
-          {Object.keys(COLOURS)
-            .filter(c => lib.cloths.some(q => infoOf(q.id).colour === c))
-            .map(c => (
-              <button
-                key={c}
-                aria-label={c}
-                title={c}
-                aria-pressed={colour === c}
-                style={{ background: COLOURS[c] }}
-                onClick={() => setColour(colour === c ? '' : c)}
-              />
-            ))}
-        </div>
-        <div className="pair">
-          <select aria-label="Type of cloth" value={kind} onChange={e => setKind(e.target.value)}>
-            <option value="">Any cloth</option>
-            {KINDS.map(k => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
-          {mode === 'browse' && (
-            <select aria-label="Order" value={sort} onChange={e => setSort(e.target.value)}>
-              <option value="new">Newest first</option>
-              <option value="big">Biggest first</option>
-              <option value="small">Smallest first</option>
-              <option value="name">By name</option>
-            </select>
-          )}
-        </div>
+        {wanted ? (
+          <details className="filters">
+            <summary>{t('match.filter')}</summary>
+            {filters}
+          </details>
+        ) : (
+          filters
+        )}
         {chosen && (
           <section className="card">
             <h3>{chosen.name}</h3>
@@ -385,18 +451,8 @@ export default function Stash({
                         : `All ${res.pieces.length} pieces fit.`}
                   </b>
                 </p>
-                {res && !left && (
-                  <button
-                    className="go"
-                    onClick={() => {
-                      const o = { ...res.order, id: newId() }
-                      onUse(
-                        chosen.id,
-                        o,
-                        res.pieces.map(p => ({ ...p, id: p.id.replace(res.order.id, o.id), order: o.id })),
-                      )
-                    }}
-                  >
+                {res && !left && !wanted && (
+                  <button className="go" onClick={take}>
                     {res.missing.length ? 'Lay out what fits' : 'Use this scrap'}
                   </button>
                 )}
@@ -521,9 +577,11 @@ export default function Stash({
               ? `Trying ${gm.name} on ${left} more ${left === 1 ? 'scrap' : 'scraps'}`
               : whole
                 ? `${whole} of ${shown.length} ${shown.length === 1 ? 'scrap' : 'scraps'} can make the whole ${gm.name}.`
-                : shown.length
-                  ? `No single scrap can make this ${gm.name}. Try a smaller size, or use new cloth.`
-                  : 'No scraps match your search.'
+                : wanted
+                  ? t('match.none')
+                  : shown.length
+                    ? `No single scrap can make this ${gm.name}. Try a smaller size, or use new cloth.`
+                    : 'No scraps match your search.'
             : note ||
               (shown.length
                 ? ''
@@ -630,7 +688,7 @@ export default function Stash({
                   </svg>
                   <b>{c.name}</b>
                   <small>
-                    {[`${Math.round(w)} × ${Math.round(h)} cm`, i.kind, i.place !== 'Sample' && i.place]
+                    {[`${Math.round(w)} × ${Math.round(h)} cm`, i.kind, c.id in SAMPLES ? t('sample') : i.place]
                       .filter(Boolean)
                       .join(', ')}
                   </small>
@@ -641,6 +699,32 @@ export default function Stash({
           })}
         </ul>
       </main>
+      {wanted && (
+        <Bar onBack={onClose}>
+          {!left && !whole ? (
+            <>
+              <button className="alt" onClick={onScan}>
+                {t('cloth.scan')}
+              </button>
+              {res ? (
+                <button className="go" onClick={take}>
+                  {t('match.partly')}
+                </button>
+              ) : (
+                <button className="go" onClick={onNew}>
+                  {t('way.new')}
+                </button>
+              )}
+            </>
+          ) : (
+            <button className="go" disabled={!res || !!left} onClick={take}>
+              {!chosen || left
+                ? t(left ? 'match.checking' : 'match.tap')
+                : t(!res ? 'fit.big' : res.missing.length ? 'match.partly' : 'match.use', { name: chosen.name })}
+            </button>
+          )}
+        </Bar>
+      )}
     </div>
   )
 }

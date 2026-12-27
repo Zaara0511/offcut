@@ -1,166 +1,118 @@
-import { useEffect, useState } from 'react'
-import { GarmentIcon } from './art'
-import { Cloth, Order, partOf, partsOf } from './data'
-import { Group, Measures, allGarments, garment, inWords, sizeOf } from './garments'
+import { useEffect, useMemo, useState } from 'react'
+import { Cross, GarmentIcon, Nearly, Tick } from './art'
+import { Cloth, Order } from './data'
+import { Answer, Job } from './fits'
+import { Group, Measures, allGarments, garment, sizeOf } from './garments'
+import { Key, t, tn } from './i18n'
 import { Shape } from './layout'
-import { Idea, idea } from './recommend'
 import { Book } from './store'
+import { useFits } from './useFits'
+import { fullName, nameOf, sizeWord } from './words'
 
 const GROUPS: Group[] = ['Women', 'Men', 'Kids', 'Bags', 'Mine']
 export type Unit = 'in' | 'cm'
 const show = (v: number, unit: Unit) => String(unit === 'in' ? Math.round(v * 4) / 4 : Math.round(v * 2.54 * 2) / 2)
+/** Moving stitches, for anything that takes a moment. */
+export const Stitching = ({ children }: { children: React.ReactNode }) => (
+  <div className="stitching" role="status">
+    <svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M2 6H198" />
+    </svg>
+    {children}
+  </div>
+)
 
 type ListProps = {
-  locked: boolean
-  cloth: Cloth
+  /** The cloth to check against, or null when no cloth is chosen yet. */
+  cloth: Cloth | null
   orders: Order[]
   laid: Shape[]
-  onPick: (id: string, found?: Idea) => void
+  onPick: (id: string, found?: Answer) => void
   onClear: () => void
-  onScan?: () => void
-  onDrop?: (id: string) => void
+  onScan: () => void
+  onDrop: (id: string) => void
 }
-export function GarmentList({ locked, cloth, orders, laid, onPick, onClear, onScan, onDrop }: ListProps) {
-  const [group, setGroup] = useState<Group>('Women')
+type Mark = 'fits' | 'near' | 'big'
+/** The Garment step. What fits the cloth comes first, once everything has been tried. */
+export function GarmentList({ cloth, orders, laid, onPick, onClear, onScan, onDrop }: ListProps) {
+  const [group, setGroup] = useState<Group | 'All'>('All')
+  // New cloth is as long as you like, so there is nothing to rule out.
+  const jobs = useMemo<Job[] | null>(
+      () => (cloth && !cloth.roll ? allGarments().map(g => ({ key: g.id, garment: g.id, orders, fixed: laid })) : null),
+      [cloth, orders, laid],
+    ),
+    { got, busy } = useFits(cloth, jobs)
+  const markOf = (id: string): Mark | null =>
+    !jobs || got[id] === undefined ? null : !got[id] ? 'big' : got[id].whole ? 'fits' : 'near'
+  const rank = (id: string) => ['fits', 'near', 'big'].indexOf(markOf(id) ?? 'big')
+  const every = allGarments().filter(g => group === 'All' || g.group === group),
+    // Sorted only when all the answers are in, so nothing moves under a finger.
+    listed = jobs && !busy ? [...every].sort((a, b) => rank(a.id) - rank(b.id)) : every,
+    mine = allGarments().filter(g => g.group === 'Mine')
   return (
     <>
-      {!cloth.roll && <Ideas {...{ locked, cloth, orders, laid, onPick, onClear }} />}
-      <h2>All garments</h2>
-      <div className="tabs" role="group" aria-label="Who is it for">
-        {GROUPS.map(g => (
+      <h2>{t('garment.title')}</h2>
+      <p>{t(cloth && !cloth.roll ? 'garment.hint' : 'garment.hint.any')}</p>
+      {cloth && orders.length > 0 && (
+        <div className="already">
+          <p>
+            <b>{t('garment.already')}</b> {orders.map(nameOf).join(', ')}
+          </p>
+          <button className="clear" onClick={onClear}>
+            {t('garment.clear')}
+          </button>
+        </div>
+      )}
+      <div className="tabs" role="group" aria-label={t('garment.who')}>
+        {(['All', ...GROUPS] as const).map(g => (
           <button key={g} aria-pressed={g === group} onClick={() => setGroup(g)}>
-            {g}
+            {t(`group.${g}`)}
           </button>
         ))}
       </div>
-      <div className="cards">
-        {allGarments()
-          .filter(g => g.group === group)
-          .map(g => (
-            <button key={g.id} disabled={locked} onClick={() => onPick(g.id)}>
-              <GarmentIcon id={g.id} />
-              <span>
-                {g.name}
-                {g.note && <small>{g.note}</small>}
-                {group === 'Mine' && <small>{g.draft(sizeOf(g, g.start)).length} scanned</small>}
-              </span>
-            </button>
-          ))}
-      </div>
+      {jobs && busy && <Stitching>{t('garment.checking')}</Stitching>}
+      <ul className="cards" aria-busy={busy}>
+        {listed.map(g => {
+          const m = markOf(g.id),
+            a = got[g.id]
+          return (
+            <li key={g.id}>
+              <button className={m ?? ''} onClick={() => onPick(g.id, a ?? undefined)}>
+                <GarmentIcon id={g.id} />
+                <span>
+                  {group === 'All' ? fullName(g.id) : nameOf({ garment: g.id })}
+                  {g.note && <small>{t(`note.${g.id}` as Key)}</small>}
+                  {g.group === 'Mine' && <small>{tn('garment.scanned', g.draft(sizeOf(g, g.start)).length)}</small>}
+                </span>
+                {m && (
+                  <em>
+                    {m === 'fits' ? <Tick /> : m === 'near' ? <Nearly /> : <Cross />}
+                    {m === 'big'
+                      ? t('fit.big.short')
+                      : t(m === 'fits' ? 'fit.upto' : 'fit.near', { size: sizeWord(a!.order.size) })}
+                  </em>
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
       {group === 'Mine' && (
         <div className="mine">
-          <p>Use your own paper patterns. Photograph each piece beside a sheet of A4.</p>
-          <button className="alt" disabled={locked} onClick={onScan}>
-            Scan a paper pattern
+          <p>{t('mine.hint')}</p>
+          <button className="alt" onClick={onScan}>
+            {t('mine.scan')}
           </button>
-          {allGarments()
-            .filter(g => g.group === 'Mine')
-            .map(g => (
-              <button key={g.id} className="clear" disabled={locked} onClick={() => onDrop?.(g.id)}>
-                Delete {g.name}
-              </button>
-            ))}
+          {mine.map(g => (
+            <button key={g.id} className="clear" onClick={() => onDrop(g.id)}>
+              {t('mine.delete', { name: g.name })}
+            </button>
+          ))}
         </div>
       )}
     </>
   )
 }
-
-const fullName = (id: string) => {
-  const g = garment(id)
-  return g.group === 'Women' || g.group === 'Men' ? `${g.group}'s ${inWords(g)}` : g.name
-}
-/** Tries every garment in every standard size on the free cloth, one garment at a time so the page stays quick. */
-function Ideas({ locked, cloth, orders, laid, onPick, onClear }: ListProps) {
-  // Remembers which layout the answer belongs to, so an old answer is never shown for a new cloth.
-  const [answer, setAnswer] = useState<{ laid: Shape[]; cloth: Cloth; found: Idea[] } | null>(null)
-  useEffect(() => {
-    const every = allGarments()
-    const got: Idea[] = []
-    let i = 0,
-      timer = 0
-    const next = () => {
-      const r = idea(every[i++], cloth, orders, laid)
-      if (r) got.push(r)
-      if (i < every.length) timer = window.setTimeout(next)
-      else setAnswer({ laid, cloth, found: got })
-    }
-    timer = window.setTimeout(next, 30)
-    return () => clearTimeout(timer)
-  }, [cloth, orders, laid])
-  const busy = answer?.laid !== laid || answer?.cloth !== cloth
-  const found = busy ? [] : answer!.found
-  const whole = found.filter(f => f.whole).sort((a, b) => size(b) - size(a)),
-    near = found.filter(f => !f.whole)
-  return (
-    <section className="ideas" aria-busy={busy}>
-      <h2>{laid.length ? 'Space left can make' : 'This scrap can make'}</h2>
-      {busy ? (
-        <div className="stitching" role="status">
-          <svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M2 6H198" />
-          </svg>
-          Trying every garment and size
-        </div>
-      ) : (
-        <>
-          {whole.length ? (
-            <ul>
-              {whole.map(f => (
-                <li key={f.garment}>
-                  <button disabled={locked} onClick={() => onPick(f.garment, f)}>
-                    <GarmentIcon id={f.garment} />
-                    <span>
-                      <b>{fullName(f.garment)}</b>
-                      <small>
-                        {Object.keys(garment(f.garment).sizes)[0] === f.size ? 'Size' : 'Up to size'} {f.size},{' '}
-                        {pieceCount(f)}
-                      </small>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>No whole item in a standard size. Try a smaller custom size, or cut single parts.</p>
-          )}
-          {near.length > 0 && (
-            <>
-              <h3>Nearly fits</h3>
-              <ul className="near">
-                {near.map(f => (
-                  <li key={f.garment}>
-                    <button disabled={locked} onClick={() => onPick(f.garment, f)}>
-                      <span>
-                        <b>{fullName(f.garment)}</b>
-                        <small>
-                          Size {f.size}, no room for{' '}
-                          {f.missing.length > 1
-                            ? `${f.missing.length} pieces`
-                            : `1 ${partOf(f.missing[0], [f.order]).name.toLowerCase()}`}
-                        </small>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </>
-      )}
-      {laid.length > 0 && (
-        <button className="clear" disabled={locked} onClick={onClear}>
-          Clear the cloth to check all of it
-        </button>
-      )}
-    </section>
-  )
-}
-const pieceCount = (f: Idea) => {
-  const n = partsOf(f.order).reduce((t, p) => t + p.qty, 0)
-  return n === 2 ? 'both pieces' : `all ${n} pieces`
-}
-const size = (f: Idea) => partsOf(f.order).reduce((t, p) => t + p.area * p.qty, 0)
 
 /** A number box that accepts free typing, and applies the value when you leave it or press Enter. */
 function Field({
@@ -229,113 +181,192 @@ function Field({
   )
 }
 
+/** What can be done when something is too big. Shared by the Size and Layout steps. */
+export type Ways = {
+  /** The biggest smaller size that fits. null: none does. undefined: still checking. */
+  smaller: string | null | undefined
+  onSmaller: (size: string) => void
+  onOther: () => void
+  onNew: () => void
+}
 type SheetProps = {
   order: Order
+  /** null when the cloth is chosen after the size. */
+  cloth: Cloth | null
+  /** Whether each standard size fits, and whether these exact measurements do. undefined: still checking. */
+  sizes: Record<string, Answer | null | undefined>
+  result: Answer | null | undefined
+  /** Metres to buy, for new cloth. */
+  metres: number
+  ways: Ways
+  placed: boolean
   unit: Unit
   setUnit: (u: Unit) => void
-  locked: boolean
   book: Book
   onSize: (m: Measures, size: string, who?: string) => void
   onKeep: (who: string) => void
   onForget: (who: string) => void
-  onBack: () => void
+  onAnyway: () => void
   onRemove: () => void
 }
+/** The Size step: standard sizes first, exact measurements for those who want them. */
 export function SizeSheet({
   order,
+  cloth,
+  sizes,
+  result,
+  metres,
+  ways,
+  placed,
   unit,
   setUnit,
-  locked,
   book,
   onSize,
   onKeep,
   onForget,
-  onBack,
+  onAnyway,
   onRemove,
 }: SheetProps) {
   const g = garment(order.garment),
-    [who, setWho] = useState(order.who)
+    [who, setWho] = useState(order.who),
+    [more, setMore] = useState(!order.size)
   useEffect(() => setWho(order.who), [order.id, order.who])
   const known = Object.keys(book).filter(n => book[n][g.id]),
     name = who.trim()
   return (
     <div className="sheet">
-      <button className="back" onClick={onBack}>
-        All garments
-      </button>
       <div className="title">
         <GarmentIcon id={g.id} />
-        <h2>{['Bags', 'Kids', 'Mine'].includes(g.group) ? g.name : `${g.group}'s ${inWords(g)}`}</h2>
+        <h2>{fullName(g.id)}</h2>
       </div>
-      <div className="chips" role="group" aria-label="Start from a size">
-        {Object.keys(g.sizes).map(s => (
-          <button key={s} disabled={locked} aria-pressed={order.size === s} onClick={() => onSize(sizeOf(g, s), s, '')}>
-            {s}
-          </button>
-        ))}
+      <p>{t('size.hint')}</p>
+      <div className="chips sizes" role="group" aria-label={t('size.title')}>
+        {Object.keys(g.sizes).map(s => {
+          const a = sizes[s]
+          return (
+            <button key={s} aria-pressed={order.size === s} onClick={() => onSize(sizeOf(g, s), s, '')}>
+              {sizeWord(s)}
+              {cloth && !cloth.roll && a !== undefined && (
+                <span className="chipmark">
+                  {a?.whole ? <Tick /> : <Cross />}
+                  <span className="unseen">{t(a?.whole ? 'fit.yes' : 'fit.big')}</span>
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
-      <div className="units">
-        <span>{order.size ? 'Standard size' : order.who ? `${order.who}'s size` : 'Custom size'}</span>
-        <button
-          onClick={() => setUnit(unit === 'in' ? 'cm' : 'in')}
-          aria-label={`Showing ${unit === 'in' ? 'inches' : 'centimetres'}. Switch units.`}
-        >
-          <b className={unit === 'in' ? 'on' : ''}>inch</b>
-          <b className={unit === 'cm' ? 'on' : ''}>cm</b>
-        </button>
-      </div>
-      <div className="fields">
-        {g.fields.map(([k, label, min, max]) => (
-          <Field
-            key={order.id + k}
-            id={`m-${k}`}
-            label={label}
-            value={order.m[k]}
-            min={min}
-            max={max}
-            unit={unit}
-            locked={locked}
-            onSet={v => onSize({ ...order.m, [k]: v }, '')}
-          />
-        ))}
-      </div>
-      <p className="tip">
-        {g.group === 'Mine'
-          ? 'Made bigger or smaller from your paper pattern. Seams grow and shrink with it.'
-          : g.group === 'Bags'
-            ? 'Finished sizes. A ½ inch seam is added for you.'
-            : 'Body sizes. Ease and a ½ inch seam are added for you.'}
-      </p>
-      <form
-        onSubmit={e => {
-          e.preventDefault()
-          if (name) onKeep(name)
-        }}
-      >
-        <label htmlFor="who">Save for a customer</label>
-        <div className="row">
-          <input id="who" value={who} maxLength={30} placeholder="Name" onChange={e => setWho(e.target.value)} />
-          <button disabled={!name || locked}>Save</button>
-        </div>
-      </form>
       {known.length > 0 && (
         <div className="known">
-          <span>Saved sizes</span>
+          <span>{t('size.customers')}</span>
           {known.map(n => (
             <span key={n} className="cust">
-              <button disabled={locked} onClick={() => onSize(book[n][g.id], '', n)}>
+              <button aria-pressed={order.who === n} onClick={() => onSize(book[n][g.id], '', n)}>
                 {n}
               </button>
-              <button aria-label={`Delete ${n} and all their saved sizes`} title="Delete" onClick={() => onForget(n)}>
+              <button aria-label={t('size.forget', { who: n })} title={t('delete')} onClick={() => onForget(n)}>
                 ×
               </button>
             </span>
           ))}
         </div>
       )}
-      <button className="remove" disabled={locked} onClick={onRemove}>
-        Remove this garment
+      <div className="result" role="status">
+        {!cloth ? (
+          <p>{t('size.nocloth')}</p>
+        ) : result === undefined ? (
+          <Stitching>{t('size.checking')}</Stitching>
+        ) : result?.whole ? (
+          <p className="yes">
+            <Tick />
+            <b>{t('fit.yes')}</b>
+            {cloth.roll && <span>{t('size.buy', { m: metres.toFixed(2) })}</span>}
+          </p>
+        ) : (
+          <p className="no">
+            <Cross />
+            <b>{t('fit.big')}</b>
+          </p>
+        )}
+      </div>
+      {cloth && result !== undefined && !result?.whole && (
+        <div className="waysout">
+          <WaysOut {...ways} roll={cloth.roll} />
+          <button className="alt" onClick={onAnyway}>
+            {t('way.anyway')}
+          </button>
+        </div>
+      )}
+      <button className="fold" aria-expanded={more} aria-controls="measures" onClick={() => setMore(!more)}>
+        {t('size.change')}
       </button>
+      <div id="measures" hidden={!more}>
+        <div className="units">
+          <span>
+            {order.size ? t('size.standard') : order.who ? t('size.of', { who: order.who }) : t('size.custom')}
+          </span>
+          <button onClick={() => setUnit(unit === 'in' ? 'cm' : 'in')} aria-label={t(`unit.switch.${unit}`)}>
+            <b className={unit === 'in' ? 'on' : ''}>{t('unit.in')}</b>
+            <b className={unit === 'cm' ? 'on' : ''}>{t('unit.cm')}</b>
+          </button>
+        </div>
+        <div className="fields">
+          {g.fields.map(([k, label, min, max]) => (
+            <Field
+              key={order.id + k}
+              id={`m-${k}`}
+              label={label}
+              value={order.m[k]}
+              min={min}
+              max={max}
+              unit={unit}
+              locked={false}
+              onSet={v => onSize({ ...order.m, [k]: v }, '')}
+            />
+          ))}
+        </div>
+        <p className="tip">
+          {t(g.group === 'Mine' ? 'size.tip.mine' : g.group === 'Bags' ? 'size.tip.bag' : 'size.tip')}
+        </p>
+        <form
+          onSubmit={e => {
+            e.preventDefault()
+            if (name) onKeep(name)
+          }}
+        >
+          <label htmlFor="who">{t('size.keep')}</label>
+          <div className="row">
+            <input id="who" value={who} maxLength={30} placeholder={t('name')} onChange={e => setWho(e.target.value)} />
+            <button disabled={!name}>{t('save')}</button>
+          </div>
+        </form>
+      </div>
+      {placed && (
+        <button className="remove" onClick={onRemove}>
+          {t('size.remove')}
+        </button>
+      )}
     </div>
   )
 }
+export const WaysOut = ({ smaller, onSmaller, onOther, onNew, roll }: Ways & { roll: boolean }) => (
+  <>
+    {smaller === undefined ? (
+      <Stitching>{t('way.checking')}</Stitching>
+    ) : smaller ? (
+      <button className="alt" onClick={() => onSmaller(smaller)}>
+        {t('way.smaller', { size: sizeWord(smaller) })}
+      </button>
+    ) : (
+      <p>{t('way.nosmaller')}</p>
+    )}
+    <button className="alt" onClick={onOther}>
+      {t(roll ? 'way.wider' : 'way.other')}
+    </button>
+    {!roll && (
+      <button className="alt" onClick={onNew}>
+        {t('way.new')}
+      </button>
+    )}
+  </>
+)

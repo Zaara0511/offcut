@@ -280,3 +280,76 @@ export const Speaker = ({ on }: { on: boolean }) => (
     />
   </svg>
 )
+
+// ---------- The three ways in on the home screen. Each fills 200 x 130. ----------
+const SCRAP = 'M34 26L78 16L112 26L166 14L172 56L186 84L160 116L112 104L70 118L24 104L34 66Z',
+  // The same shape at a quarter of the size, so the printed cloth can be drawn four times larger.
+  SMALL = SCRAP.replace(/\d+/g, n => String(+n / 4))
+export const LeftoverArt = () => (
+  <svg className="way" viewBox="0 0 200 130" aria-hidden="true">
+    <path d={SCRAP} fill="#062d25" transform="translate(5 6)" />
+    <g transform="scale(4)">
+      <path d={SMALL} fill="url(#print)" />
+    </g>
+    <path d={SCRAP} fill="none" stroke="#ffc9d6" strokeWidth="4" strokeDasharray="11 6" strokeLinecap="round" />
+    <g transform="translate(74 34)">
+      <path d="M0 0H52V56H0Z" fill="#fff0e6" stroke="#17231f" strokeWidth="2.5" strokeDasharray="7 4" />
+      <path d="M8 8H44V48H8Z" fill="none" stroke="#c9a693" strokeWidth="1.5" />
+    </g>
+    <g transform="translate(100 44) scale(5)">
+      <Pin />
+    </g>
+  </svg>
+)
+export const OrderArt = () => (
+  <svg className="way" viewBox="0 0 200 130" aria-hidden="true">
+    <path d="M22 18H112V122H22Z" fill="#062d25" transform="translate(5 5)" />
+    <path d="M22 14H112V118H22Z" fill="#ffd02e" />
+    <g transform="translate(33 20) scale(1.13)">
+      <GarmentIcon id="kurti" />
+    </g>
+    <path d="M34 98H100M34 108H80" stroke="#17231f" strokeWidth="3" strokeDasharray="6 4" />
+    <g transform="translate(128 24)">
+      <path d="M0 14Q30 26 60 14" fill="none" stroke="#e8d9b8" strokeWidth="3" />
+      <g transform="scale(4)">
+        <path d="M1 5L7 4L14 5L13 15L15 22L8 20L2 22L3 13Z" fill="url(#stripe)" stroke="#17231f" strokeWidth=".4" />
+      </g>
+      <path d="M12 8V26M46 8V26" stroke="#b98d62" strokeWidth="6" />
+    </g>
+  </svg>
+)
+export const RollArt = () => (
+  <svg className="way" viewBox="0 0 200 130" aria-hidden="true">
+    <path d="M14 34H150V106H14Z" fill="#062d25" transform="translate(5 6)" />
+    <g transform="scale(4)">
+      <path d="M3.5 8.5H37.5V26.5H3.5Z" fill="url(#dot)" />
+    </g>
+    <rect x="150" y="22" width="32" height="96" rx="6" fill="#8a6442" />
+    <g transform="scale(4)">
+      <path d="M37.5 8.5H45.5V26.5H37.5Z" fill="url(#dot)" />
+    </g>
+    <path d="M156 34V106M174 34V106" stroke="#26327f" strokeWidth="2.5" opacity=".6" />
+    <path d="M14 112H150V126H14Z" fill="#ffd02e" />
+    {Array.from({ length: 13 }, (_, i) => (
+      <path key={i} d={`M${24 + i * 10} 112v${i % 5 === 4 ? 9 : 5}`} stroke="#17231f" strokeWidth="1.6" />
+    ))}
+  </svg>
+)
+export const Tick = () => (
+  <svg className="mark" viewBox="0 0 20 20" aria-hidden="true">
+    <circle cx="10" cy="10" r="9" fill="#0d5a48" />
+    <path d="M5.5 10.5L9 14L15 6.5" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
+  </svg>
+)
+export const Cross = () => (
+  <svg className="mark" viewBox="0 0 20 20" aria-hidden="true">
+    <circle cx="10" cy="10" r="9" fill="#a30f3c" />
+    <path d="M6.5 6.5L13.5 13.5M13.5 6.5L6.5 13.5" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
+  </svg>
+)
+export const Nearly = () => (
+  <svg className="mark" viewBox="0 0 20 20" aria-hidden="true">
+    <circle cx="10" cy="10" r="8" fill="#ffd02e" stroke="#17231f" strokeWidth="2" />
+    <path d="M6 10H14" stroke="#17231f" strokeWidth="2.6" strokeLinecap="round" />
+  </svg>
+)

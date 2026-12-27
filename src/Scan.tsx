@@ -5,6 +5,7 @@ import { Pt, bounds, centre, innerPoint, inside, toPath } from './geometry'
 import { Flaw, MyPart, MyPattern, MyScrap } from './library'
 import { Photo, flatten, locateSheet, mapper, openPhoto, traceCloth } from './photo'
 import { play } from './sound'
+import { StepList } from './Steps'
 import { announce } from './toast'
 import { Quad, longSideFirst, refineSheet, runsOff, sane, simplify, warpBetween } from './vision'
 import scrapPhoto from './samples/scrap.jpg'
@@ -386,13 +387,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
     <div className="scan">
       <header>
         <h1 className="logo">Offcut</h1>
-        <ol className="steps">
-          {STEPS.map(([s, label], i) => (
-            <li key={s} className={i < stepNo ? 'done' : ''} aria-current={s === step ? 'step' : undefined}>
-              {label}
-            </li>
-          ))}
-        </ol>
+        <StepList items={STEPS} now={step} />
         <button className="quit" onClick={onCancel}>
           Cancel
         </button>

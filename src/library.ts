@@ -1,8 +1,9 @@
 // The tailor's own scraps and patterns, kept on this device.
 import { useState } from 'react'
 import { Cloth, SCRAPS } from './data'
-import { Garment, setMine } from './garments'
-import { Pt, area, grow, toPath } from './geometry'
+import { setMine } from './garments'
+import { Pt, area, grow } from './geometry'
+import { MyPart, MyPattern, toGarment } from './patterns'
 
 export type Flaw = { at: Pt; r: number; kind: 'stain' | 'hole' }
 /** What a tailor would want to look a scrap up by. */
@@ -17,8 +18,7 @@ export type MyScrap = Info & {
   box?: { x: number; y: number; w: number; h: number }
   fabric?: string
 }
-export type MyPart = { key: string; name: string; qty: number; mirror: boolean; seam: boolean; poly: Pt[] }
-export type MyPattern = { id: string; name: string; parts: MyPart[] }
+export type { MyPart, MyPattern }
 /** One cutting job, for the running total. Areas in square cm. */
 export type Cut = { at: number; what: string; area: number; scrap: boolean }
 export type Library = { scraps: MyScrap[]; patterns: MyPattern[]; hidden: string[]; cuts: Cut[] }
@@ -83,30 +83,6 @@ export const toCloth = (s: MyScrap): Cloth => {
     photo: s.img && s.box ? { img: s.img, ...s.box } : undefined,
   }
 }
-export const toGarment = (p: MyPattern): Garment => ({
-  id: p.id,
-  group: 'Mine',
-  name: p.name,
-  fields: [
-    ['w', 'Width %', 60, 160],
-    ['l', 'Length %', 60, 160],
-  ],
-  sizes: { 'As scanned': [100, 100] },
-  start: 'As scanned',
-  draft: m =>
-    p.parts.map(q => ({
-      key: q.key,
-      name: q.name,
-      qty: q.qty,
-      mirror: q.mirror,
-      seam: q.seam ? 0 : undefined,
-      d: toPath(
-        q.poly.map(([x, y]): Pt => [(x * m.w) / 254, (y * m.l) / 254]),
-        4,
-      ),
-    })),
-})
-
 // ---------- Saving ----------
 const pts = (p: unknown): p is Pt[] =>
   Array.isArray(p) && p.length > 2 && p.every(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite))
@@ -228,6 +204,8 @@ export const clothsOf = (l: Library) => [
   }),
 ]
 export const firstCloths = () => clothsOf(first)
+/** The scanned patterns as they are now, for work done away from the page. */
+export const patternsNow = () => first.patterns
 /** Must finish before React starts, so the saved table can be checked against it. */
 export async function openLibrary() {
   let d: unknown = null

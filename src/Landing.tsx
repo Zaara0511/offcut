@@ -33,7 +33,7 @@ const cloth = SCRAPS[0],
 /** The edge of the marigold scrap in the sample photo, in photo pixels. */
 const TRACED = 'M444 232L712 156L900 206L1172 126L1246 420L1150 562L1258 868L904 940L676 828L458 928L382 584L460 360Z'
 
-export default function Landing({ go }: { go: (to: '#table' | '#scan') => void }) {
+export default function Landing({ go }: { go: (to: 'home' | 'scan') => void }) {
   const [pick, setPick] = useState(0),
     [auto, setAuto] = useState(!still),
     sound = useSound()
@@ -111,10 +111,10 @@ export default function Landing({ go }: { go: (to: '#table' | '#scan') => void }
   const { o, s } = layouts[pick]
   const Start = () => (
     <>
-      <button className="cta" onClick={() => go('#table')}>
-        Open the cutting table
+      <button className="cta" onClick={() => go('home')}>
+        Start
       </button>
-      <button className="cta two" onClick={() => go('#scan')}>
+      <button className="cta two" onClick={() => go('scan')}>
         Scan your own cloth
       </button>
     </>
@@ -126,8 +126,8 @@ export default function Landing({ go }: { go: (to: '#table' | '#scan') => void }
         <div ref={tape} />
       </div>
       <header className="top">
-        <button className="skip" onClick={() => go('#table')}>
-          Skip to the cutting table
+        <button className="skip" onClick={() => go('home')}>
+          Skip to the app
         </button>
         <Logo />
         <button
@@ -139,8 +139,8 @@ export default function Landing({ go }: { go: (to: '#table' | '#scan') => void }
         >
           <Speaker on={sound} />
         </button>
-        <button className="cta small" onClick={() => go('#table')}>
-          Open the table
+        <button className="cta small" onClick={() => go('home')}>
+          Start
         </button>
       </header>
       <main>

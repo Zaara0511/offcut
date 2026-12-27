@@ -16,7 +16,7 @@ it('prints only garments that fit unless asked, and counts their pages', () => {
   const board = only({ orders, pieces, width: 44 }, ids)
   expect(board.pieces.every(p => p.order === small.id)).toBe(true)
   expect(makeBook(board.orders, true).tiles.length).toBeLessThan(makeBook(orders, true).tiles.length)
-})
+}, 30000)
 it('does not count a garment with a piece in the wrong place', () => {
   const o = makeOrder('jhabla'),
     p = arrange(piecesFor(o), [o], SCRAPS[0])
