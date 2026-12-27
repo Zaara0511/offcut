@@ -119,7 +119,7 @@ export function useTable(cloths: Cloth[]) {
     cloth,
     board,
     boards: s.now.boards,
-    roll: s.now.boards.roll,
+
     canUndo: s.past.length > 0,
     canRedo: s.future.length > 0,
     send,

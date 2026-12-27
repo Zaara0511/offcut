@@ -25,10 +25,17 @@ import {
 
 type View = 'pattern' | 'plan' | 'after'
 const TITLES: Record<View, string> = { pattern: 'Full-size pattern', plan: 'Cutting plan', after: 'Before and after' }
-export default function Print({ board: full, cloth, onClose }: { board: Board; cloth: Cloth; onClose: () => void }) {
+type Props = {
+  board: Board
+  cloth: Cloth
+  /** Unfinished garments being cut anyway, which start ticked too. */
+  cut: string[]
+  onClose: () => void
+}
+export default function Print({ board: full, cloth, cut, onClose }: Props) {
   // Garments that don't fit start unticked. Everything on this screen follows the ticks.
   const whole = useMemo(() => wholeIds(full.orders, full.pieces, cloth), [full, cloth]),
-    [ticked, setTicked] = useState(whole),
+    [ticked, setTicked] = useState(() => new Set([...whole, ...cut])),
     board = useMemo(() => only(full, ticked), [full, ticked])
   const { orders, pieces } = board,
     laid = useMemo(() => shapes(pieces, orders), [pieces, orders])

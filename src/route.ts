@@ -22,10 +22,25 @@ let guard: ((to: At) => boolean) | null = null
 export const setGuard = (g: typeof guard) => {
   guard = g
 }
+/** The screens behind this one, so Back inside the app and the browser's Back agree. */
+const trail: At[] = [at]
+const follow = (to: At) => {
+  if (trail[trail.length - 2] === to) trail.pop()
+  else trail.push(to)
+}
 export function go(to: At) {
   if (to === at) return
+  trail.push(to)
   set(to)
   location.hash = to
+}
+/** Goes back to a screen. Steps back in the browser's history when that is where it leads. */
+export function goBackTo(to: At) {
+  if (to === at) return
+  if (trail[trail.length - 2] !== to) return go(to)
+  trail.pop()
+  set(to)
+  history.back()
 }
 if (typeof window !== 'undefined')
   addEventListener('hashchange', () => {
@@ -35,6 +50,7 @@ if (typeof window !== 'undefined')
       history.pushState(null, '', `#${at}`)
       return
     }
+    follow(to)
     set(to)
   })
 export const useAt = () =>
