@@ -1,4 +1,5 @@
 // Hands a finished file to the person. Hosted pages must ask their host; a page you run yourself can download directly.
+import { t } from './i18n'
 import { Raster } from './pdf'
 type Downloads = { save(r: { filename: string; data: Blob }): Promise<unknown> }
 type Host = { use(name: string): Promise<Downloads | null> }
@@ -21,19 +22,19 @@ export async function saveFile(name: string, ext: string, data: Blob): Promise<s
   const filename = `${clean(name).slice(0, 80) || 'Offcut'}.${ext}`
   if (host()) {
     const d = await Promise.race([prepareSaving()!, new Promise<null>(r => setTimeout(() => r(null), 8000))])
-    if (!d) return "This view can't save files. Open the page in a browser on your own account and try again."
+    if (!d) return t('save.view')
     try {
       await d.save({ filename, data })
-      return `Saved ${filename}.`
+      return t('save.done', { file: filename })
     } catch (e) {
       const c = (e as { code?: string }).code
       return c === 'declined'
-        ? 'Not saved.'
+        ? t('save.not')
         : c === 'rate_limited'
-          ? 'Please wait a moment, then try again.'
+          ? t('save.wait')
           : c === 'host_unavailable'
-            ? "This app can't save files. Open the page in a browser or on a computer."
-            : "The file couldn't be saved here. Try opening the page in a browser."
+            ? t('save.app')
+            : t('save.here')
     }
   }
   const a = document.createElement('a')
@@ -41,7 +42,7 @@ export async function saveFile(name: string, ext: string, data: Blob): Promise<s
   a.download = filename
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 4000)
-  return `Saved ${filename}.`
+  return t('save.done', { file: filename })
 }
 /** Draws words in any script as a small picture for the PDF. */
 export const raster: Raster = (words, bold) => {

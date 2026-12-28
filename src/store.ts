@@ -1,13 +1,14 @@
 import { useEffect, useReducer, useState } from 'react'
 import { Board, Cloth, Order, SCRAPS, newId, oneWayOf, partsOf, piecesFor, rollOf } from './data'
 import { Measures, allGarments, garment, sizeOf } from './garments'
-import { arrange } from './layout'
 import { firstCloths } from './library'
 
 type Doc = { cloth: string; boards: Record<string, Board> }
-type State = { past: Doc[]; now: Doc; future: Doc[] }
+export type State = { past: Doc[]; now: Doc; future: Doc[] }
 type Action =
   | { type: 'board'; board: Board; cloth?: string }
+  /** Changes several cloths at once, such as moving a garment between them, as one step to undo. */
+  | { type: 'boards'; boards: Record<string, Board>; cloth: string }
   | { type: 'cloth'; id: string }
   | { type: 'forget'; id: string; next: string }
   | { type: 'undo' }
@@ -15,7 +16,7 @@ type Action =
 const KEY = 'offcut-table-v2',
   BOOK = 'offcut-customers-v1'
 const ids = () => [...firstCloths().map(s => s.id), 'roll']
-const empty = (): Board => ({ orders: [], pieces: [], width: 44 })
+export const empty = (): Board => ({ orders: [], pieces: [], width: 44 })
 
 export const makeOrder = (id: string, size: string = garment(id).start): Order => ({
   id: newId(),
@@ -25,7 +26,7 @@ export const makeOrder = (id: string, size: string = garment(id).start): Order =
   m: sizeOf(garment(id), size),
 })
 
-function reduce(s: State, a: Action): State {
+export function reduce(s: State, a: Action): State {
   if (a.type === 'undo')
     return s.past.length
       ? { past: s.past.slice(0, -1), now: s.past[s.past.length - 1], future: [s.now, ...s.future] }
@@ -39,23 +40,17 @@ function reduce(s: State, a: Action): State {
     const { [a.id]: _, ...boards } = s.now.boards
     return { past: [], now: { cloth: a.next, boards: { [a.next]: empty(), ...boards } }, future: [] }
   }
-  const id = a.cloth ?? s.now.cloth
+  const id = a.cloth ?? s.now.cloth,
+    changed = a.type === 'boards' ? a.boards : { [id]: a.board }
   return {
     past: [...s.past, s.now].slice(-60),
-    now: { cloth: id, boards: { ...s.now.boards, [id]: a.board } },
+    now: { cloth: id, boards: { ...s.now.boards, ...changed } },
     future: [],
   }
 }
 
-function fresh(): Doc {
-  const IDS = ids(),
-    boards = Object.fromEntries(IDS.map(i => [i, empty()]))
-  if (!IDS.includes('indigo')) return { cloth: IDS[0], boards }
-  // The table opens part-way through a job: a baby top on the indigo scrap.
-  const o = makeOrder('jhabla')
-  boards.indigo = { orders: [o], pieces: arrange(piecesFor(o), [o], SCRAPS[0]), width: 44 }
-  return { cloth: 'indigo', boards }
-}
+/** A new user starts with nothing chosen: sample cloths are offered, never opened for them. */
+const fresh = (): Doc => ({ cloth: 'roll', boards: Object.fromEntries(ids().map(i => [i, empty()])) })
 function sound(d: Doc) {
   const IDS = ids()
   return (
@@ -124,7 +119,7 @@ export function useTable(cloths: Cloth[]) {
     cloth,
     board,
     boards: s.now.boards,
-    roll: s.now.boards.roll,
+
     canUndo: s.past.length > 0,
     canRedo: s.future.length > 0,
     send,

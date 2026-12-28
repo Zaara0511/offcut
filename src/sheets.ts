@@ -1,10 +1,13 @@
 // Turns garments into printable paper: full-size patterns split across A4 pages, and a one-look cutting plan.
-import { Cloth, Order, Piece, partOf, partsOf } from './data'
+import { Cloth, Order, Piece, partsOf } from './data'
 import { Pt, bounds, innerPoint, overlaps, place } from './geometry'
 import { garment } from './garments'
 import { outline, shapes, toBuy } from './layout'
 import { Bed, Item, nester } from './nest'
+import { t, tn } from './i18n'
 import { Ink, Pdf, Raster } from './pdf'
+import { checkSize, long, rollWidth, size2 } from './units'
+import { clothName, nameOf, partName, pieceName, sizeWord } from './words'
 
 /** The part of each A4 page that carries pattern. The rest is margin that every printer can manage. */
 export const TILE = { w: 18, h: 26, left: 1.5, top: 1.6, bleed: 0.6 }
@@ -13,17 +16,16 @@ const INK: Ink = [23, 35, 31],
   GREY: Ink = [150, 156, 153],
   PALE: Ink = [228, 230, 228]
 export const orderName = (o: Order) => {
-  const g = garment(o.garment)
-  return `${g.group === 'Women' || g.group === 'Men' ? `${g.group}'s ` : ''}${g.name}`
+  const { group } = garment(o.garment),
+    name = nameOf(o)
+  return group === 'Women' || group === 'Men' ? t(`whose.${group}`, { name }) : name
 }
 export const orderSize = (o: Order) =>
   o.size && o.size !== 'As scanned'
-    ? `size ${o.size}`
+    ? t('pdf.size', { size: sizeWord(o.size) })
     : o.who
-      ? `${o.who}'s size`
-      : o.size
-        ? 'as scanned'
-        : 'custom size'
+      ? t('size.of', { who: o.who })
+      : t(o.size ? 'pdf.scanned' : 'pdf.custom')
 
 export type Sheet = {
   id: string
@@ -64,9 +66,9 @@ export function makeBook(orders: Order[], folds: boolean): Book {
         line = (q: Pt[]) => (fold ? half(q) : q)
       return {
         id: `${o.id}-${p.key}`,
-        name: p.name,
+        name: partName(o, p.name),
         note: `${orderName(o)}, ${orderSize(o)}`,
-        cut: `Cut ${p.qty}${p.mirror && p.qty > 1 ? ', half of them flipped' : ''}`,
+        cut: t(p.mirror && p.qty > 1 ? 'pdf.half' : 'pdf.cut', { n: p.qty }),
         fold,
         poly: line(p.poly),
         stitch: line(p.stitch),
@@ -164,13 +166,12 @@ function drawSheet(d: Pdf, s: Sheet, ox: number, oy: number) {
       m: Pt = [(f[0][0] + f[1][0]) / 2, (f[0][1] + f[1][1]) / 2],
       a = Math.sign(up ? mid[0] - m[0] : mid[1] - m[1]) * 0.55
     d.path(f, { line: PINK, width: 0.09, dash: [0.9, 0.3, 0.15, 0.3] }, true)
-    d.text(
-      'FOLD: flip over this line for the other half',
-      up ? m[0] + (a > 0 ? 0.75 : -0.35) : m[0],
-      up ? m[1] : m[1] + (a > 0 ? 0.75 : -0.35),
-      0.4,
-      { ink: PINK, align: 'middle', bold: true, turn: up ? -90 : 0 },
-    )
+    d.text(t('pdf.fold'), up ? m[0] + (a > 0 ? 0.75 : -0.35) : m[0], up ? m[1] : m[1] + (a > 0 ? 0.75 : -0.35), 0.4, {
+      ink: PINK,
+      align: 'middle',
+      bold: true,
+      turn: up ? -90 : 0,
+    })
   }
   if (size < 0.22) return
   const rows = [
@@ -206,55 +207,45 @@ const overlapsNot = (l: Pt[], p: Pt[]) => {
 
 /** Full-size patterns: a cover page with a scale check and a map, then one page per tile. */
 export function patternPdf(book: Book, title: string, raster?: Raster) {
-  const d = new Pdf(`${title} pattern`, raster),
+  const d = new Pdf(t('file.pattern', { title }), raster),
     total = book.tiles.length
   d.page()
   d.text('Offcut', 1.5, 2.9, 1.3, { bold: true, ink: PINK })
   d.text(title, 1.5, 4, 0.6, { bold: true })
-  d.text(
-    `Full-size pattern, ${total} A4 ${total === 1 ? 'page' : 'pages'} after this one. Draft pattern: test on spare cloth first.`,
-    1.5,
-    4.75,
-    0.38,
-  )
-  const steps = [
-    'Print at 100% or "Actual size". Turn off "Fit to page".',
-    'Measure the square below. It must be exactly 5 cm each side. If not, change the print setting.',
-    'Trim each page along its right and bottom grey lines. Overlap onto the next page until the diamonds meet.',
-    'Tape the pages together using the map, then cut along the thick black lines.',
-    'Pieces with a pink FOLD line are halves: place that line on folded cloth, or trace, flip and trace again.',
-  ]
-  steps.forEach((t, i) => {
+  d.text(tn('pdf.intro', total), 1.5, 4.75, 0.38)
+  const real = checkSize()
+  const steps = ([1, 2, 3, 4, 5] as const).map(i => t(`pdf.step${i}`, { n: long(real.square, 0) }))
+  steps.forEach((line, i) => {
     d.text(`${i + 1}.`, 1.5, 6.1 + i * 0.72, 0.38, { bold: true })
-    d.text(t, 2.2, 6.1 + i * 0.72, 0.38)
+    d.text(line, 2.2, 6.1 + i * 0.72, 0.38)
   })
-  d.box(1.5, 10.3, 5, 5, { line: INK, width: 0.05 })
-  d.text('5 cm', 4, 13, 0.6, { align: 'middle', bold: true })
-  d.text('Check this square', 4, 13.6, 0.34, { align: 'middle' })
+  d.box(1.5, 10.3, real.square, real.square, { line: INK, width: 0.05 })
+  d.text(long(real.square, 0), 1.5 + real.square / 2, 13, 0.6, { align: 'middle', bold: true })
+  d.text(t('pdf.square'), 1.5 + real.square / 2, 13.6, 0.34, { align: 'middle' })
   d.path(
     [
       [8, 11],
-      [18, 11],
+      [8 + real.line, 11],
     ],
     { line: INK, width: 0.04 },
     true,
   )
-  for (let i = 0; i <= 10; i++)
+  for (let i = 0; i <= real.marks; i++)
     d.path(
       [
-        [8 + i, 11],
-        [8 + i, 11 + (i % 5 ? 0.25 : 0.5)],
+        [8 + (i * real.line) / real.marks, 11],
+        [8 + (i * real.line) / real.marks, 11 + (i % (real.marks / 2) ? 0.25 : 0.5)],
       ],
       { line: INK, width: 0.04 },
       true,
     )
-  d.text('10 cm', 13, 12, 0.4, { align: 'middle' })
-  d.text('Solid black: cut here. Grey dashes: stitch here.', 8, 13.4, 0.36)
-  d.text('Arrow: along the length of the cloth.', 8, 14, 0.36)
+  d.text(long(real.line, 0), 8 + real.line / 2, 12, 0.4, { align: 'middle' })
+  d.text(t('pdf.lines'), 8, 13.4, 0.36)
+  d.text(t('pdf.arrow'), 8, 14, 0.36)
   const s = Math.min(18 / (book.cols * TILE.w), 11.4 / (book.rows * TILE.h)),
     mx = 1.5,
     my = 16.9
-  d.text('How the pages join', 1.5, 16.4, 0.5, { bold: true })
+  d.text(t('pdf.join'), 1.5, 16.4, 0.5, { bold: true })
   for (const t of book.tiles)
     d.box(mx + t.col * TILE.w * s, my + t.row * TILE.h * s, TILE.w * s, TILE.h * s, {
       fill: [255, 240, 244],
@@ -276,12 +267,12 @@ export function patternPdf(book: Book, title: string, raster?: Raster) {
     )
   const has = new Set(book.tiles.map(t => t.label)),
     name = (r: number, c: number) => `${String.fromCharCode(65 + r)}${c + 1}`
-  book.tiles.forEach((t, i) => {
+  book.tiles.forEach((tile, i) => {
     d.page()
     const { w, h, left, top, bleed } = TILE,
-      ox = left - t.col * w,
-      oy = top - t.row * h
-    d.text(t.label, left + w / 2, top + h / 2 + 1.5, 4.4, { align: 'middle', bold: true, ink: PALE })
+      ox = left - tile.col * w,
+      oy = top - tile.row * h
+    d.text(tile.label, left + w / 2, top + h / 2 + 1.5, 4.4, { align: 'middle', bold: true, ink: PALE })
     d.clip(left - bleed, top - bleed, w + bleed * 2, h + bleed * 2, () => {
       for (const q of book.sheets) drawSheet(d, q, ox, oy)
     })
@@ -300,13 +291,13 @@ export function patternPdf(book: Book, title: string, raster?: Raster) {
       }
     }
     for (const f of [0.25, 0.75]) {
-      joint(t.row, t.col - 1, left, top + h * f)
-      joint(t.row, t.col + 1, left + w, top + h * f)
-      joint(t.row - 1, t.col, left + w * f, top)
-      joint(t.row + 1, t.col, left + w * f, top + h)
+      joint(tile.row, tile.col - 1, left, top + h * f)
+      joint(tile.row, tile.col + 1, left + w, top + h * f)
+      joint(tile.row - 1, tile.col, left + w * f, top)
+      joint(tile.row + 1, tile.col, left + w * f, top + h)
     }
-    d.text(`${t.label}   ${title}`, left, 28.75, 0.34, { bold: true })
-    d.text(`Page ${i + 1} of ${total}. Print at 100%.`, 14.2, 28.75, 0.34)
+    d.text(`${tile.label}   ${title}`, left, 28.75, 0.34, { bold: true })
+    d.text(t('pdf.page', { n: i + 1, all: total }), 14.2, 28.75, 0.34)
   })
   return d.bytes()
 }
@@ -338,14 +329,17 @@ export function planRows(pieces: Piece[], orders: Order[], cloth: Cloth): PlanRo
     })
     .map(({ p, o }, i) => {
       const b = bounds(o),
-        t = (((p.rot - cloth.grain) % 360) + 360) % 360,
-        way = [t === 0 ? 'Top first' : t === 180 ? 'Upside down' : `Turned ${Math.round(t)}°`, p.flip ? 'flipped' : '']
+        a = (((p.rot - cloth.grain) % 360) + 360) % 360,
+        way = [
+          a === 0 ? t('way.top') : a === 180 ? t('way.down') : t('way.turned', { n: Math.round(a) }),
+          p.flip ? t('way.flipped') : '',
+        ]
           .filter(Boolean)
           .join(', '),
         order = orders.find(q => q.id === p.order)!
       return {
         no: i + 1,
-        piece: partOf(p, orders).name,
+        piece: pieceName(p, orders),
         order: orderName(order),
         x: b.x0 - x0,
         y: b.y0 - y0,
@@ -359,7 +353,7 @@ export function planRows(pieces: Piece[], orders: Order[], cloth: Cloth): PlanRo
 }
 /** The cutting plan: the layout drawn to scale, then a table of measurements. */
 export function planPdf(pieces: Piece[], orders: Order[], cloth: Cloth, title: string, raster?: Raster) {
-  const d = new Pdf(`${title} cutting plan`, raster),
+  const d = new Pdf(t('file.plan', { title }), raster),
     rows = planRows(pieces, orders, cloth),
     s = shapes(pieces, orders),
     metres = cloth.roll ? toBuy(s, cloth) : 0,
@@ -367,10 +361,10 @@ export function planPdf(pieces: Piece[], orders: Order[], cloth: Cloth, title: s
     W = b.x1 - b.x0,
     H = b.y1 - b.y0
   const about = cloth.roll
-    ? `${metres.toFixed(2)} m of cloth, ${Math.round(H / 2.54)} inches (${H.toFixed(0)} cm) wide`
-    : `${cloth.name}, ${W.toFixed(0)} x ${H.toFixed(0)} cm`
+    ? t('pdf.about.roll', { m: metres.toFixed(2), w: rollWidth(Math.round(H / 2.54)) })
+    : `${clothName(cloth)}, ${size2(W, H)}`
   d.page(29.7, 21)
-  d.text('Cutting plan', 1.5, 2.1, 0.9, { bold: true, ink: PINK })
+  d.text(t('print.plan'), 1.5, 2.1, 0.9, { bold: true, ink: PINK })
   d.text(title, 1.5, 3, 0.5, { bold: true })
   d.text(about, 1.5, 3.65, 0.4)
   const k = Math.min(26 / W, 14.4 / H),
@@ -410,31 +404,24 @@ export function planPdf(pieces: Piece[], orders: Order[], cloth: Cloth, title: s
     if (r.w * k > d.width(r.piece, 0.3) + 0.3 && r.h * k > z + 1)
       d.text(r.piece, m[0], m[1] + z * 0.36 + 0.42, 0.3, { align: 'middle' })
   }
-  if (cloth.roll) d.text('Cut end', ox - 0.25, oy + (H * k) / 2, 0.34, { align: 'middle', turn: -90, bold: true })
-  d.text(
-    cloth.roll
-      ? 'The cloth runs left to right. Measurements on the next page start from the cut end and the top edge.'
-      : 'Measurements on the next page start from the furthest left point and the furthest top point of the scrap.',
-    1.5,
-    20.1,
-    0.34,
-  )
+  if (cloth.roll)
+    d.text(t('print.cutend'), ox - 0.25, oy + (H * k) / 2, 0.34, { align: 'middle', turn: -90, bold: true })
+  d.text(cloth.roll ? t('pdf.how.roll') : t('pdf.how.scrap'), 1.5, 20.1, 0.34)
   const per = 20
   for (let p = 0; p < rows.length; p += per) {
     d.page(29.7, 21)
-    d.text('Where each piece goes', 1.5, 2, 0.7, { bold: true, ink: PINK })
-    d.text('Measure to the nearest corner of the box around each piece.', 1.5, 2.75, 0.36)
-    const X = [1.5, 2.7, 7.6, 13, 17.4, 21.8, 25.6],
-      cm = (v: number) => `${v.toFixed(1)} cm (${(v / 2.54).toFixed(1)} in)`
+    d.text(t('pdf.where'), 1.5, 2, 0.7, { bold: true, ink: PINK })
+    d.text(t('pdf.nearest'), 1.5, 2.75, 0.36)
+    const X = [1.5, 2.7, 7.6, 13, 17.4, 21.8, 25.6]
     ;[
-      'No.',
-      'Piece',
-      'Garment',
-      cloth.roll ? 'From cut end' : 'From left',
-      cloth.roll ? 'From top edge' : 'From top',
-      'Size, cm',
-      'Which way',
-    ].forEach((t, i) => d.text(t, X[i], 3.8, 0.36, { bold: true }))
+      t('print.no'),
+      t('print.piece'),
+      t('scan.garment'),
+      t(cloth.roll ? 'pdf.from.cut' : 'print.left'),
+      t(cloth.roll ? 'pdf.from.topedge' : 'print.top'),
+      t('pdf.size.h'),
+      t('pdf.way'),
+    ].forEach((h, i) => d.text(h, X[i], 3.8, 0.36, { bold: true }))
     rows.slice(p, p + per).forEach((r, i) => {
       const y = 4.65 + i * 0.76
       d.path(
@@ -449,11 +436,11 @@ export function planPdf(pieces: Piece[], orders: Order[], cloth: Cloth, title: s
         String(r.no),
         r.piece,
         r.order,
-        cm(Math.max(0, r.x)),
-        cm(Math.max(0, r.y)),
-        `${r.w.toFixed(1)} x ${r.h.toFixed(1)}`,
+        long(Math.max(0, r.x)),
+        long(Math.max(0, r.y)),
+        size2(r.w, r.h, 1),
         r.way,
-      ].forEach((t, j) => d.text(t, X[j], y, j === 6 && t.length > 14 ? 0.27 : 0.34, { bold: j < 2 }))
+      ].forEach((v, j) => d.text(v, X[j], y, j === 6 && v.length > 14 ? 0.27 : 0.34, { bold: j < 2 }))
     })
   }
   return d.bytes()

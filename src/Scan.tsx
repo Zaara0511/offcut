@@ -4,19 +4,23 @@ import { newId } from './data'
 import { Pt, bounds, centre, innerPoint, inside, toPath } from './geometry'
 import { Flaw, MyPart, MyPattern, MyScrap } from './library'
 import { Photo, flatten, locateSheet, mapper, openPhoto, traceCloth } from './photo'
+import { t } from './i18n'
+import { Listen } from './Listen'
+import { useSettings } from './settings'
 import { play } from './sound'
+import { StepList } from './Steps'
+import { announce } from './toast'
+import { inUnit, long, size2, toCm as typed, unitWord } from './units'
 import { Quad, longSideFirst, refineSheet, runsOff, sane, simplify, warpBetween } from './vision'
 import scrapPhoto from './samples/scrap.jpg'
 import patternPhoto from './samples/pattern.jpg'
 
-const SHEETS = { a4: { name: 'A4 paper', w: 29.7, h: 21 }, card: { name: 'Card', w: 8.56, h: 5.398 } }
+const SHEETS = { a4: { name: 'scan.a4', w: 29.7, h: 21 }, card: { name: 'scan.card', w: 8.56, h: 5.398 } } as const
 type Step = 'photo' | 'size' | 'trace' | 'finish'
-const STEPS: [Step, string][] = [
-  ['photo', 'Photo'],
-  ['size', 'Size'],
-  ['trace', 'Trace'],
-  ['finish', 'Check'],
-]
+const STEPS: Step[] = ['photo', 'size', 'trace', 'finish']
+/** photo.ts explains problems in English. These are the same explanations in the chosen language. */
+const wrong = (m: string) =>
+  t(/could not be opened/.test(m) ? 'scan.err.open' : /too small/.test(m) ? 'scan.err.small' : 'scan.err.other')
 type Tool = 'cloth' | 'table' | 'points'
 export type ScanKind = 'scrap' | 'pattern'
 type Props = {
@@ -35,11 +39,15 @@ const spin = ([x, y]: Pt, deg: number): Pt => {
 }
 
 export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPattern }: Props) {
-  const thing = kind === 'scrap' ? 'cloth' : 'pattern'
+  const { lang } = useSettings()
   const [step, setStep] = useState<Step>('photo'),
     [photo, setPhoto] = useState<Photo | null>(null),
     [busy, setBusy] = useState(''),
-    [note, setNote] = useState('')
+    [note, write] = useState('')
+  const setNote = (s: string) => {
+    write(s)
+    if (s) announce(s)
+  }
   const [sheet, setSheet] = useState<keyof typeof SHEETS>('a4'),
     [quad, setQuad] = useState<Quad | null>(null)
   const [taps, setTaps] = useState<{ cloth: Pt[]; table: Pt[] }>({ cloth: [], table: [] }),
@@ -71,13 +79,15 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
   useEffect(() => {
     head.current?.focus()
   }, [step])
+  useEffect(() => setNote(''), [lang])
   // px = photo pixels per screen pixel, so handles stay finger-sized at any zoom.
   useLayoutEffect(() => {
     const el = svg.current
     if (!el || !photo) return
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect()
-      setPx(Math.max(photo.w / r.width, photo.h / r.height))
+      // Nothing to measure while the page is still being laid out.
+      if (r.width && r.height) setPx(Math.max(photo.w / r.width, photo.h / r.height))
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -87,7 +97,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
   const open = async (src: Blob | string) => {
     const mine = ++job.current
     sampled.current = typeof src === 'string'
-    setBusy('Looking for the sheet of paper')
+    setBusy(t('scan.looking'))
     setNote('')
     try {
       const p = await openPhoto(src),
@@ -111,14 +121,10 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
             [p.w * 0.4, p.h * 0.58],
           ]),
       )
-      setNote(
-        q
-          ? 'Found the A4 sheet. Check that the corners match, then continue.'
-          : "Couldn't find a white A4 sheet. Drag the four corners onto your sheet or card.",
-      )
+      setNote(t(q ? 'scan.found' : 'scan.notfound'))
       setStep('size')
     } catch (e) {
-      if (mine === job.current) setNote((e as Error).message)
+      if (mine === job.current) setNote(wrong((e as Error).message))
     } finally {
       if (mine === job.current) setBusy('')
     }
@@ -143,40 +149,36 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
       return (a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0]) > 0
     })
   // ---- Step 3: trace ----
-  const retrace = async (t: typeof taps) => {
+  const retrace = async (tapped: typeof taps) => {
     if (!photo || !quad) return
     const mine = ++job.current
-    setTaps(t)
-    if (!t.cloth.length) {
+    setTaps(tapped)
+    if (!tapped.cloth.length) {
       setEdge(null)
       return
     }
-    setBusy(`Tracing the ${thing}`)
+    setBusy(t('scan.tracing'))
     setPick(-1)
-    const e = await traceCloth(photo, { ...t, ignore: quad })
+    const e = await traceCloth(photo, { ...tapped, ignore: quad })
     if (mine !== job.current) return
     setBusy('')
     if (e) {
       play('chalk')
       setEdge(e)
-      setNote(
-        runsOff(e, photo.w, photo.h)
-          ? `The ${thing} runs off the edge of the photo, so its size will be wrong. Take the photo again from higher up.`
-          : `Traced. If the line missed a bit, tap more ${thing}, tap the table to remove it, or move points yourself.`,
-      )
-    } else setNote(`Couldn't tell the ${thing} from the table there. Tap a different spot, or place points by hand.`)
+      setNote(t(runsOff(e, photo.w, photo.h) ? 'scan.runsoff' : `scan.traced.${kind}`))
+    } else setNote(t('scan.cant'))
   }
   const drawn = useRef(0)
   useLayoutEffect(() => {
     if (!edge || !line.current || drawn.current === job.current) return
     drawn.current = job.current
-    const t = gsap.fromTo(
+    const tween = gsap.fromTo(
       line.current,
       { strokeDashoffset: 1 },
       { strokeDashoffset: 0, duration: 1.2, ease: 'power1.inOut' },
     )
     return () => {
-      t.progress(1).kill()
+      tween.progress(1).kill()
     }
   }, [edge])
   const byHand = () => {
@@ -188,7 +190,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
       ]),
     )
     setTool('points')
-    setNote('Drag each point to the edge. Tap a small dot between two points to add another.')
+    setNote(t('scan.points'))
   }
 
   // ---- Dragging corners and points ----
@@ -237,7 +239,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
   const snap = () => {
     if (photo && quad) {
       setQuad(refineSheet(photo.full, quad, Math.max(5, photo.w / 200)))
-      setNote('Corners snapped to the paper edges.')
+      setNote(t('scan.snapped'))
     }
   }
   // The magnifier shows what is under your finger.
@@ -293,13 +295,13 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
   const toFinish = () => {
     if (!edge || !toCm) return
     if (!sane(toCm, edge)) {
-      setNote('The corners of the sheet look wrong. Go back and check them.')
+      setNote(t('scan.badsheet'))
       return
     }
     const b = bounds(edge.map(mapper(toCm))),
       big = Math.max(b.x1 - b.x0, b.y1 - b.y0)
     if (big > 400 || big < 3) {
-      setNote(`That would make it ${Math.round(big)} cm across. Go back and check the sheet's corners.`)
+      setNote(t('scan.toobig', { n: long(big, 0) }))
       return
     }
     // Start the same way up as the photo, whichever way the sheet was lying.
@@ -324,9 +326,9 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
     setFlaws([...flaws, { at: p, r: 2.5 / scale, kind: flawTool }])
     setFlawTool('')
   }
-  const tapeSet = (t: string) => {
-    setTapeText(t)
-    const n = parseFloat(t)
+  const tapeSet = (s: string) => {
+    setTapeText(s)
+    const n = typed(parseFloat(s))
     setScale(flat && n > 1 && n < 500 && n / flat.d > 0.5 && n / flat.d < 2 ? n / flat.d : 1)
   }
   const finish = () => {
@@ -342,7 +344,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
       const f = flatten(photo, fine, p => mapper(toPhoto)(back(p)))
       onScrap({
         id: newId(),
-        name: name.trim() || 'My scrap',
+        name: name.trim() || t('scan.name.scrap'),
         edge: fine,
         flaws: flaws.map(q => ({ ...q, at: go(q.at), r: q.r * scale })),
         ...f,
@@ -350,7 +352,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
     } else {
       const part: MyPart = {
           key: newId(),
-          name: name.trim() || 'Piece',
+          name: name.trim() || t('scan.name.part'),
           qty,
           mirror: mirror && qty > 1,
           seam,
@@ -360,60 +362,51 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
       onPattern(
         old
           ? { ...old, parts: [...old.parts, part] }
-          : { id: `mine-${newId()}`, name: set.trim() || name.trim() || 'My pattern', parts: [part] },
+          : { id: `mine-${newId()}`, name: set.trim() || name.trim() || t('scan.name.pattern'), parts: [part] },
       )
     }
   }
-  const cm = (n: number) => (n * scale).toFixed(1),
-    free = patterns.filter(p => !busyIds.includes(p.id)),
-    stepNo = STEPS.findIndex(s => s[0] === step)
+  const free = patterns.filter(p => !busyIds.includes(p.id)),
+    stepNo = STEPS.indexOf(step)
   const back = () => {
     job.current++
     setBusy('')
     setNote('')
-    if (stepNo) setStep(STEPS[stepNo - 1][0])
+    if (stepNo) setStep(STEPS[stepNo - 1])
     else onCancel()
   }
+  /** What the Listen button says on this step. */
+  const aloud = {
+    photo: [t(`scan.how1.${kind}`), t('scan.how2'), t('scan.how3')],
+    size: [t('scan.frame')],
+    trace: [t(`scan.taponce.${kind}`)],
+    finish: [t(`scan.h.finish.${kind}`), t('scan.tape'), t('scan.threads')],
+  }[step].join(' ')
   const hr = 9 * px,
-    touch = 20 * px
+    touch = 24 * px
 
   return (
     <div className="scan">
       <header>
         <h1 className="logo">Offcut</h1>
-        <ol className="steps">
-          {STEPS.map(([s, label], i) => (
-            <li key={s} className={i < stepNo ? 'done' : ''} aria-current={s === step ? 'step' : undefined}>
-              {label}
-            </li>
-          ))}
-        </ol>
+        <StepList items={STEPS.map(s => [s, t(`scan.${s}`)])} now={step} label={t('step.label')} />
         <button className="quit" onClick={onCancel}>
-          Cancel
+          {t('ask.cancel')}
         </button>
       </header>
       <aside className="guide">
-        <h2 ref={head} tabIndex={-1}>
-          {step === 'photo'
-            ? kind === 'scrap'
-              ? 'Scan a scrap'
-              : 'Scan a paper pattern'
-            : step === 'size'
-              ? 'Set the size'
-              : step === 'trace'
-                ? `Tap the ${thing}`
-                : kind === 'scrap'
-                  ? 'Check your scrap'
-                  : 'Check your pattern'}
-        </h2>
+        <div className="headline">
+          <h2 ref={head} tabIndex={-1}>
+            {t(step === 'size' ? 'scan.h.size' : `scan.h.${step}.${kind}`)}
+          </h2>
+          <Listen text={aloud} />
+        </div>
         {step === 'photo' && (
           <>
             <ol className="how">
-              <li>Lay the {thing} flat on a plain table or floor that's a different colour.</li>
-              <li>
-                Put a sheet of <b>A4 paper</b> beside it, flat and not touching.
-              </li>
-              <li>Stand over the middle and fit everything in the photo, with some table showing all round.</li>
+              <li>{t(`scan.how1.${kind}`)}</li>
+              <li>{t('scan.how2')}</li>
+              <li>{t('scan.how3')}</li>
             </ol>
             <label className="go file">
               <input
@@ -426,65 +419,58 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                   if (f) open(f)
                 }}
               />
-              Take or choose a photo
+              {t('scan.take')}
             </label>
             <button
               className="alt"
               disabled={!!busy}
               onClick={() => open(kind === 'scrap' ? scrapPhoto : patternPhoto)}
             >
-              Try a sample photo
+              {t('scan.trysample')}
             </button>
-            <p className="fine">
-              Photos are measured on this device and never uploaded. The sample photo is computer-made.
-            </p>
+            <p className="fine">{t('scan.private')}</p>
           </>
         )}
         {step === 'size' && quad && (
           <>
-            <p>The pink frame must sit exactly on the corners. Everything is measured from it, so take your time.</p>
-            <div className="chips" role="group" aria-label="What did you use for size">
+            <p>{t('scan.frame')}</p>
+            <div className="chips" role="group" aria-label={t('scan.with')}>
               {(Object.keys(SHEETS) as (keyof typeof SHEETS)[]).map(k => (
                 <button key={k} aria-pressed={sheet === k} onClick={() => setSheet(k)}>
-                  {SHEETS[k].name}
+                  {t(SHEETS[k].name)}
                 </button>
               ))}
             </div>
-            {sheet === 'card' && (
-              <p className="fine">
-                Any bank-sized card works, but its small size makes measurements rougher. Use A4 when you can, and cover
-                any card number.
-              </p>
-            )}
+            {sheet === 'card' && <p className="fine">{t('scan.cardhint')}</p>}
             <button className="alt" onClick={snap}>
-              Snap to the paper edges
+              {t('scan.snap')}
             </button>
             <button className="alt" onClick={() => setQuad([quad[1], quad[2], quad[3], quad[0]])}>
-              Long side is wrong, turn it
+              {t('scan.turnsheet')}
             </button>
             <button
               className="go"
               disabled={!goodSheet}
               onClick={() => {
                 setStep('trace')
-                setNote(edge ? '' : `Tap once in the middle of the ${thing}.`)
+                setNote(edge ? '' : t(`scan.taponce.${kind}`))
               }}
             >
-              Next, trace the {thing}
+              {t('scan.next.trace')}
             </button>
           </>
         )}
         {step === 'trace' && (
           <>
-            <div className="chips col" role="group" aria-label="What a tap does">
+            <div className="chips col" role="group" aria-label={t('scan.tapdoes')}>
               <button aria-pressed={tool === 'cloth'} onClick={() => setTool('cloth')}>
-                Tap to add {thing}
+                {t(`scan.add.${kind}`)}
               </button>
               <button aria-pressed={tool === 'table'} disabled={!edge} onClick={() => setTool('table')}>
-                Tap to remove table
+                {t('scan.untable')}
               </button>
               <button aria-pressed={tool === 'points'} disabled={!edge} onClick={() => setTool('points')}>
-                Move points
+                {t('scan.move')}
               </button>
             </div>
             {tool === 'points' && edge && (
@@ -496,12 +482,12 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                   setPick(-1)
                 }}
               >
-                Remove chosen point
+                {t('scan.delpoint')}
               </button>
             )}
             {!edge && (
               <button className="alt" onClick={byHand}>
-                Place points by hand
+                {t('scan.byhand')}
               </button>
             )}
             {(edge || taps.cloth.length > 0) && (
@@ -513,75 +499,71 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                   setEdge(null)
                   setTaps({ cloth: [], table: [] })
                   setTool('cloth')
-                  setNote(`Tap once in the middle of the ${thing}.`)
+                  setNote(t(`scan.taponce.${kind}`))
                 }}
               >
-                Start again
+                {t('scan.again')}
               </button>
             )}
             <button className="go" disabled={!edge || !!busy} onClick={toFinish}>
-              Next, check the size
+              {t('scan.next.check')}
             </button>
           </>
         )}
         {step === 'finish' && flat && tb && (
           <>
             <p>
-              <b className="dims">
-                {cm(tb.x1 - tb.x0)} × {cm(tb.y1 - tb.y0)} cm
-              </b>
+              <b className="dims">{size2((tb.x1 - tb.x0) * scale, (tb.y1 - tb.y0) * scale, 1)}</b>
             </p>
             <label className="lab" htmlFor="tape">
-              Yellow line, measured with your tape
+              {t('scan.tape')}
             </label>
             <div className="tapebox">
               <input
                 id="tape"
                 inputMode="decimal"
                 value={tapeText}
-                placeholder={flat.d.toFixed(1)}
+                placeholder={inUnit(flat.d)}
                 onChange={e => tapeSet(e.target.value)}
               />
-              <span>cm</span>
+              <span>{unitWord()}</span>
             </div>
-            <p className="fine">
-              Optional. We measured {flat.d.toFixed(1)} cm. If yours differs, type it and everything is corrected.
-            </p>
-            <span className="lab">Line up the threads with the arrow</span>
+            <p className="fine">{t('scan.tape.how', { n: long(flat.d) })}</p>
+            <span className="lab">{t('scan.threads')}</span>
             <div className="turns">
               {[
                 [-15, '↺ 15°'],
                 [-2, '↺ 2°'],
                 [2, '2° ↻'],
                 [15, '15° ↻'],
-              ].map(([d, t]) => (
+              ].map(([d, face]) => (
                 <button
-                  key={t}
-                  aria-label={`Turn ${Math.abs(+d)} degrees ${+d < 0 ? 'left' : 'right'}`}
+                  key={face}
+                  aria-label={t(+d < 0 ? 'scan.turn.left' : 'scan.turn.right', { n: Math.abs(+d) })}
                   onClick={() => setRot(r => r + +d)}
                 >
-                  {t}
+                  {face}
                 </button>
               ))}
             </div>
             {kind === 'scrap' ? (
               <>
-                <span className="lab">Mark damage to avoid</span>
+                <span className="lab">{t('scan.damage')}</span>
                 <div className="turns two">
                   <button
                     aria-pressed={flawTool === 'stain'}
                     onClick={() => setFlawTool(flawTool === 'stain' ? '' : 'stain')}
                   >
-                    Stain
+                    {t('scan.stain')}
                   </button>
                   <button
                     aria-pressed={flawTool === 'hole'}
                     onClick={() => setFlawTool(flawTool === 'hole' ? '' : 'hole')}
                   >
-                    Hole
+                    {t('scan.hole')}
                   </button>
                 </div>
-                {flawTool && <p className="fine">Now tap the {flawTool} on the cloth.</p>}
+                {flawTool && <p className="fine">{t(`scan.tap.${flawTool}`)}</p>}
                 {flaws[flawPick] && (
                   <div className="turns">
                     <button
@@ -589,14 +571,14 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                         setFlaws(flaws.map((f, i) => (i === flawPick ? { ...f, r: Math.max(0.5, f.r - 0.5) } : f)))
                       }
                     >
-                      Smaller
+                      {t('scan.smaller')}
                     </button>
                     <button
                       onClick={() =>
                         setFlaws(flaws.map((f, i) => (i === flawPick ? { ...f, r: Math.min(20, f.r + 0.5) } : f)))
                       }
                     >
-                      Bigger
+                      {t('scan.bigger')}
                     </button>
                     <button
                       onClick={() => {
@@ -604,35 +586,35 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                         setFlawPick(-1)
                       }}
                     >
-                      Remove
+                      {t('way.remove')}
                     </button>
                   </div>
                 )}
                 <label className="lab" htmlFor="nm">
-                  Name this scrap
+                  {t('scan.namescrap')}
                 </label>
                 <input
                   id="nm"
                   value={name}
                   maxLength={30}
-                  placeholder="Blue cotton, Meena's kurti"
+                  placeholder={t('scan.namescrap.eg')}
                   onChange={e => setName(e.target.value)}
                 />
               </>
             ) : (
               <>
                 <label className="lab" htmlFor="nm">
-                  Name of this piece
+                  {t('scan.namepart')}
                 </label>
                 <input
                   id="nm"
                   value={name}
                   maxLength={24}
-                  placeholder="Sleeve"
+                  placeholder={t('part.Sleeve')}
                   onChange={e => setName(e.target.value)}
                 />
-                <span className="lab">How many to cut</span>
-                <div className="turns" role="group">
+                <span className="lab">{t('scan.howmany')}</span>
+                <div className="turns" role="group" aria-label={t('scan.howmany')}>
                   {[1, 2, 3, 4].map(n => (
                     <button
                       key={n}
@@ -653,41 +635,41 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                     disabled={qty < 2}
                     onChange={e => setMirror(e.target.checked)}
                   />
-                  Flip every second one, for left and right
+                  {t('scan.mirror')}
                 </label>
                 <label className="tick">
                   <input type="checkbox" checked={seam} onChange={e => setSeam(e.target.checked)} />
-                  Seam allowance is already on the paper
+                  {t('scan.seam')}
                 </label>
                 <label className="lab" htmlFor="into">
-                  Garment
+                  {t('scan.garment')}
                 </label>
                 <select id="into" value={into} onChange={e => setInto(e.target.value)}>
-                  <option value="new">New garment</option>
+                  <option value="new">{t('scan.newgarment')}</option>
                   {free.map(p => (
                     <option key={p.id} value={p.id}>
-                      Add to {p.name}
+                      {t('scan.addto', { name: p.name })}
                     </option>
                   ))}
                 </select>
                 {into === 'new' && (
                   <input
-                    aria-label="Name of the garment"
+                    aria-label={t('scan.garmentname')}
                     value={set}
                     maxLength={24}
-                    placeholder="Garment name, such as My blouse"
+                    placeholder={t('scan.garmentname.eg')}
                     onChange={e => setSet(e.target.value)}
                   />
                 )}
               </>
             )}
             <button className="go" onClick={finish}>
-              {kind === 'scrap' ? 'Put it on the table' : 'Save this pattern'}
+              {t(`scan.done.${kind}`)}
             </button>
           </>
         )}
         <button className="back" onClick={back}>
-          Back
+          {t('back')}
         </button>
       </aside>
       <main
@@ -705,12 +687,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
         }}
       >
         {step === 'photo' && (
-          <svg
-            className="demo"
-            viewBox="0 0 400 300"
-            role="img"
-            aria-label="A scrap of cloth and a sheet of A4 paper, side by side with space around them, inside a phone's camera frame"
-          >
+          <svg className="demo" viewBox="0 0 400 300" role="img" aria-label={t('scan.demo')}>
             <rect x="20" y="16" width="360" height="268" rx="22" fill="#17231f" />
             <rect x="34" y="30" width="332" height="240" rx="8" fill="#b98d62" />
             <path d="M34 110H366M34 190H366" stroke="#a67b52" strokeWidth="2" />
@@ -733,13 +710,13 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
             ref={svg}
             className={`photo ${tool}`}
             viewBox={`0 0 ${photo.w} ${photo.h}`}
-            aria-label="Your photo"
+            aria-label={t('scan.yours')}
             onPointerUp={e => {
               if (step !== 'trace' || busy || tool === 'points' || hot) return
               const p = at(e)
               if (p[0] < 0 || p[1] < 0 || p[0] > photo.w || p[1] > photo.h) return
               if (inside(p, quad)) {
-                setNote(`That's the paper. Tap the ${thing}.`)
+                setNote(t('scan.thatspaper'))
                 return
               }
               retrace(
@@ -764,7 +741,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                   className="lbl"
                   strokeWidth={4 * px}
                 >
-                  {real.w} cm
+                  {long(real.w)}
                 </text>
                 {quad.map((p, i) => (
                   <g
@@ -772,7 +749,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                     className="dot"
                     tabIndex={0}
                     role="button"
-                    aria-label={`Corner ${i + 1}. Arrow keys move it.`}
+                    aria-label={t('scan.corner', { n: i + 1 })}
                     transform={`translate(${p[0]} ${p[1]})`}
                     onPointerDown={e => hold(e, p, putCorner(i))}
                     onKeyDown={e => keyMove(e, p, putCorner(i))}
@@ -833,7 +810,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                       const q = edge[(i + 1) % edge.length],
                         m: Pt = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
                       return (
-                        Math.hypot(p[0] - q[0], p[1] - q[1]) > 34 * px && (
+                        Math.hypot(p[0] - q[0], p[1] - q[1]) > 72 * px && (
                           <g
                             key={'m' + i}
                             className="dot"
@@ -844,7 +821,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                               hold(e, m, putPoint(i + 1))
                             }}
                           >
-                            <circle r={13 * px} fill="#0000" />
+                            <circle r={touch} fill="#0000" />
                             <circle r={4 * px} fill="#ffc9d6" stroke="#17231f" strokeWidth={px} />
                           </g>
                         )
@@ -856,16 +833,20 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
                         className="dot"
                         tabIndex={0}
                         role="button"
-                        aria-label={`Point ${i + 1}. Arrow keys move it.`}
+                        aria-label={t('scan.point', { n: i + 1 })}
                         transform={`translate(${p[0]} ${p[1]})`}
                         onFocus={() => setPick(i)}
                         onPointerDown={e => {
-                          setPick(i)
-                          hold(e, p, putPoint(i))
+                          // Touch areas can overlap where points are close, so take the nearest one.
+                          const c = at(e),
+                            far = (q: Pt) => Math.hypot(q[0] - c[0], q[1] - c[1]),
+                            n = edge.reduce((m, q, k) => (far(q) < far(edge[m]) ? k : m), i)
+                          setPick(n)
+                          hold(e, edge[n], putPoint(n))
                         }}
                         onKeyDown={e => keyMove(e, p, putPoint(i))}
                       >
-                        <circle r={16 * px} fill="#0000" />
+                        <circle r={touch} fill="#0000" />
                         <circle
                           r={7 * px}
                           fill={pick === i ? '#ffd02e' : '#fff'}
@@ -885,7 +866,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
             className={`photo ${flawTool ? 'cloth' : ''}`}
             viewBox={`${shown.x} ${shown.y} ${shown.w} ${shown.h}`}
             role="img"
-            aria-label={`Flattened ${thing}`}
+            aria-label={t('scan.flat')}
             onPointerUp={markFlaw}
           >
             <g transform={`rotate(${rot})`}>
@@ -972,7 +953,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
             aria-hidden="true"
           />
         )}
-        <p className="say" role="status">
+        <p className={busy ? 'say' : 'say told'} role={busy ? 'status' : undefined}>
           {busy ? (
             <span className="stitching">
               <svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">

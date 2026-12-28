@@ -1,4 +1,5 @@
 import { Component, ReactNode } from 'react'
+import { t } from './i18n'
 /** If something breaks, say so plainly and offer a way back, instead of leaving a blank page. */
 export class Guard extends Component<{ children: ReactNode }, { broke: boolean }> {
   state = { broke: false }
@@ -12,10 +13,10 @@ export class Guard extends Component<{ children: ReactNode }, { broke: boolean }
     if (!this.state.broke) return this.props.children
     return (
       <main className="oops">
-        <h1>Something slipped off the table</h1>
-        <p>Your saved scraps, patterns and customers are safe. Reloading usually fixes it.</p>
+        <h1>{t('oops.title')}</h1>
+        <p>{t('oops.body')}</p>
         <button className="cta" onClick={() => location.reload()}>
-          Reload
+          {t('oops.reload')}
         </button>
         <button
           className="cta two"
@@ -28,7 +29,7 @@ export class Guard extends Component<{ children: ReactNode }, { broke: boolean }
             location.reload()
           }}
         >
-          Clear the table and reload
+          {t('oops.clear')}
         </button>
       </main>
     )
