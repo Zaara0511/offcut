@@ -102,15 +102,6 @@ header {
   height: 100%;
   display: block;
 }
-.thumbs {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  max-width: min(44vw, 520px);
-}
-.thumbs button {
-  flex: none;
-}
 .cloths .scanbtn {
   width: auto;
   padding: 0 14px;
@@ -122,20 +113,9 @@ header {
 .cloths .scanbtn:hover:enabled {
   background: var(--ink);
 }
-.cloths .newcloth {
-  width: auto;
-  padding: 0 14px;
-  border-color: var(--ink);
-  font-weight: 700;
-  white-space: nowrap;
-}
 .cloths [aria-pressed='true'] {
   border: 2px dashed var(--ink);
   background: var(--tissue);
-}
-.cloths .newcloth[aria-pressed='true'] {
-  background: var(--ink);
-  color: #fff;
 }
 .drawer {
   background: var(--tissue);
@@ -1698,6 +1678,102 @@ main {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+.byhand[open] > summary {
+  margin-bottom: 4px;
+}
+
+/* ---------- First-visit tips ---------- */
+.tour {
+  position: fixed;
+  z-index: 15;
+  inset: 0;
+  overflow: hidden;
+  /* Everything under the tips still works. */
+  pointer-events: none;
+}
+.spot {
+  position: absolute;
+  border-radius: 6px;
+  outline: 3px dashed var(--tape);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 200vmax #062d25a6;
+}
+.pointer {
+  position: absolute;
+  width: 26px;
+  height: 34px;
+  margin: -17px 0 0 -13px;
+}
+.pointer svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--tape);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: point 0.7s ease-in-out infinite alternate;
+}
+.to-above {
+  transform: rotate(180deg);
+}
+.to-left {
+  transform: rotate(90deg);
+}
+.to-right {
+  transform: rotate(-90deg);
+}
+@keyframes point {
+  from {
+    transform: translateY(4px);
+  }
+  to {
+    transform: translateY(-4px);
+  }
+}
+.tipcard {
+  position: absolute;
+  width: min(300px, calc(100vw - 24px));
+  pointer-events: auto;
+  background: var(--tissue);
+  color: var(--ink);
+  outline: 2px dashed var(--ink);
+  outline-offset: -5px;
+  padding: 16px 16px 10px;
+}
+.tipcard p {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.tipcard div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.tipcard button {
+  min-height: 48px;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.tipcard .skiptips {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tipcard .nexttip {
+  background: #c81f55;
+  color: #fff;
+  font-weight: 700;
+  border-radius: 4px;
+  padding: 0 20px;
+}
+.tipcard .nexttip:hover {
+  background: var(--ink);
+}
 .leftout {
   border-block: 2px dashed var(--ink);
   padding: 10px 0;
@@ -2090,9 +2166,6 @@ header button:disabled {
   .demo {
     flex: none;
     max-height: 38vh;
-  }
-  .thumbs {
-    max-width: 100%;
   }
   .wide {
     display: none;

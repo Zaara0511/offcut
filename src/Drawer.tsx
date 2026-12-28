@@ -37,7 +37,8 @@ type ListProps = {
 type Mark = 'fits' | 'near' | 'big'
 /** The Garment step. What fits the cloth comes first, once everything has been tried. */
 export function GarmentList({ cloth, orders, laid, onPick, onClear, onScan, onDrop }: ListProps) {
-  const [group, setGroup] = useState<Group | 'All'>('All')
+  const [group, setGroup] = useState<Group | 'All'>('All'),
+    [all, setAll] = useState(false)
   // New cloth is as long as you like, so there is nothing to rule out.
   const jobs = useMemo<Job[] | null>(
       () => (cloth && !cloth.roll ? allGarments().map(g => ({ key: g.id, garment: g.id, orders, fixed: laid })) : null),
@@ -50,11 +51,13 @@ export function GarmentList({ cloth, orders, laid, onPick, onClear, onScan, onDr
   const every = allGarments().filter(g => group === 'All' || g.group === group),
     // Sorted only when all the answers are in, so nothing moves under a finger.
     listed = jobs && !busy ? [...every].sort((a, b) => rank(a.id) - rank(b.id)) : every,
+    // What is too big waits behind a button, unless there is nothing else to show.
+    small = jobs && !busy ? listed.filter(g => markOf(g.id) !== 'big') : listed,
+    hidden = small.length ? listed.length - small.length : 0,
     mine = allGarments().filter(g => g.group === 'Mine')
   return (
     <>
       <h2>{t('garment.title')}</h2>
-      <p>{t(cloth && !cloth.roll ? 'garment.hint' : 'garment.hint.any')}</p>
       {cloth && orders.length > 0 && (
         <div className="already">
           <p>
@@ -74,7 +77,7 @@ export function GarmentList({ cloth, orders, laid, onPick, onClear, onScan, onDr
       </div>
       {jobs && busy && <Stitching>{t('garment.checking')}</Stitching>}
       <ul className="cards" aria-busy={busy}>
-        {listed.map(g => {
+        {(hidden && !all ? small : listed).map(g => {
           const m = markOf(g.id),
             a = got[g.id]
           return (
@@ -99,6 +102,11 @@ export function GarmentList({ cloth, orders, laid, onPick, onClear, onScan, onDr
           )
         })}
       </ul>
+      {hidden > 0 && (
+        <button className="fold" aria-expanded={all} onClick={() => setAll(!all)}>
+          {t('garment.big', { n: hidden })}
+        </button>
+      )}
       {group === 'Mine' && (
         <div className="mine">
           <p>{t('mine.hint')}</p>
@@ -244,7 +252,6 @@ export function SizeSheet({
         <GarmentIcon id={g.id} />
         <h2>{fullName(g.id)}</h2>
       </div>
-      <p>{t('size.hint')}</p>
       <div className="chips sizes" role="group" aria-label={t('size.title')}>
         {Object.keys(g.sizes).map(s => {
           const a = sizes[s]
@@ -296,10 +303,11 @@ export function SizeSheet({
       </div>
       {cloth && result !== undefined && !result?.whole && (
         <div className="waysout">
-          <WaysOut {...ways} roll={cloth.roll} />
-          <button className="alt" onClick={some ? onAnyway : onGarment}>
-            {t(some ? 'way.anyway' : 'way.garment')}
-          </button>
+          <WaysOut {...ways} roll={cloth.roll} bar>
+            <button className="alt" onClick={some ? onAnyway : onGarment}>
+              {t(some ? 'way.anyway' : 'way.garment')}
+            </button>
+          </WaysOut>
         </div>
       )}
       <button className="fold" aria-expanded={more} aria-controls="measures" onClick={() => setMore(!more)}>
@@ -354,24 +362,49 @@ export function SizeSheet({
     </div>
   )
 }
-export const WaysOut = ({ smaller, onSmaller, onOther, onNew, roll }: Ways & { roll: boolean }) => (
-  <>
-    {smaller === undefined ? (
-      <Stitching>{t('way.checking')}</Stitching>
-    ) : smaller ? (
-      <button className="alt" onClick={() => onSmaller(smaller)}>
-        {t('way.smaller', { size: sizeWord(smaller) })}
+/** One way out in plain sight, and the others behind "Other ways". */
+export function WaysOut({
+  smaller,
+  onSmaller,
+  onOther,
+  onNew,
+  roll,
+  bar = false,
+  children,
+}: Ways & {
+  roll: boolean
+  /** The button at the bottom of the screen already offers a smaller size, or else new cloth. */
+  bar?: boolean
+  children: React.ReactNode
+}) {
+  const other = (
+      <button className="alt" onClick={onOther}>
+        {t(roll ? 'way.wider' : 'way.other')}
       </button>
-    ) : (
-      <p>{t('way.nosmaller')}</p>
-    )}
-    <button className="alt" onClick={onOther}>
-      {t(roll ? 'way.wider' : 'way.other')}
-    </button>
-    {!roll && (
-      <button className="alt" onClick={onNew}>
-        {t('way.new')}
-      </button>
-    )}
-  </>
-)
+    ),
+    // With no smaller size, this is the best way out, unless the bottom button already is.
+    lead = smaller === null && !(bar && roll)
+  return (
+    <>
+      {smaller === undefined && <Stitching>{t('way.checking')}</Stitching>}
+      {smaller && !bar && (
+        <button className="alt" onClick={() => onSmaller(smaller)}>
+          {t('way.smaller', { size: sizeWord(smaller) })}
+        </button>
+      )}
+      {lead && other}
+      <details className="byhand">
+        <summary>{t('way.more')}</summary>
+        <div className="toobig">
+          {smaller && other}
+          {!roll && !(bar && !smaller) && (
+            <button className="alt" onClick={onNew}>
+              {t('way.new')}
+            </button>
+          )}
+          {children}
+        </div>
+      </details>
+    </>
+  )
+}

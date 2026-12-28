@@ -44,7 +44,7 @@ export const en = {
 
   // Cloth step
   'cloth.title': 'Which cloth will you use?',
-  'cloth.hint': 'Take a photo of your cloth to measure it, or tap one below.',
+  'cloth.hint': 'Take a photo, or tap one below.',
   'cloth.mine': 'My cloth pieces',
   'cloth.samples': 'No cloth with you? Try a sample',
   'cloth.scan': 'Scan my cloth',
@@ -55,8 +55,6 @@ export const en = {
 
   // Garment step
   'garment.title': 'What will you make?',
-  'garment.hint': 'Tap a garment. The ones that fit your cloth come first.',
-  'garment.hint.any': 'Tap a garment to choose its size.',
   'garment.already': 'Already on this cloth:',
   'garment.clear': 'Clear the cloth',
   'garment.who': 'Who is it for',
@@ -84,7 +82,6 @@ export const en = {
 
   // Size step
   'size.title': 'Size',
-  'size.hint': 'Choose a size.',
   'size.customers': 'Saved for customers',
   'size.forget': 'Delete {who} and all their saved sizes',
   'size.nocloth': 'Next, we look for a cloth piece it fits on.',
@@ -108,7 +105,6 @@ export const en = {
   // When something is too big
   'way.checking': 'Looking for a size that fits',
   'way.smaller': 'Try a smaller size: {size}',
-  'way.nosmaller': 'No smaller standard size fits.',
   'way.other': 'Find another cloth',
   'way.wider': 'Choose wider cloth',
   'way.new': 'Use new cloth',
@@ -117,7 +113,7 @@ export const en = {
 
   // Matching an order to a cloth
   'match.title': 'Which cloth will do?',
-  'match.hint': 'We try every cloth piece you have. The one that wastes least comes first.',
+  'match.hint': 'The cloth that wastes least comes first.',
   'match.filter': 'Search my cloth pieces',
   'match.use': 'Use {name}',
   'match.partly': 'Place what fits',
@@ -164,7 +160,7 @@ export const en = {
   'ticket.off_one': '{n} piece is not on the cloth',
   'ticket.putback': 'Put every piece back',
   'ticket.byhand': 'Place pieces by hand',
-  'ticket.byhand.how': 'Drag a piece onto the cloth, or tap it to put it in the middle.',
+  'ticket.byhand.how': 'Drag a piece onto the cloth, or tap it.',
   'way.remove': 'Remove',
   'print.title': 'Print and save',
 
@@ -175,19 +171,16 @@ export const en = {
   'cut.pieces': '{n} pieces',
   'cut.pieces_one': '{n} piece',
   'cut.some': '{n} of {all} pieces',
-  'cut.used': '{n} pieces, using {p}% of {cloth}.',
-  'cut.metres': '{n} pieces, using {m} m of new cloth.',
-  'cut.nothing':
-    'No garment fits this cloth completely, so there is nothing to cut yet. Go back to change the size or the cloth.',
+  'cut.used': 'Uses {p}% of {cloth}.',
+  'cut.metres': 'Uses {m} m of new cloth.',
+  'cut.nothing': 'Nothing fits this cloth yet. Go back and change the size or the cloth.',
   'cut.leftout': 'Will be left out',
   'cut.why': '{name}: does not fit this cloth',
   'cut.anyway': 'Cut the {n} pieces that do fit anyway',
   'cut.anyway_one': 'Cut the {n} piece that does fit anyway',
-  'cut.explain':
-    'This only marks the cloth as cut in the app. Cut your real cloth from the printed plan or the full-size pattern.',
-  'cut.after': "Once you have cut the real cloth, save what's left. The leftovers go into My cloth pieces.",
-  'cut.after.mine':
-    "Once you have cut the real cloth, save what's left. The leftovers replace this cloth in My cloth pieces.",
+  'cut.explain': 'This only marks the cloth as cut in the app. Cut the real cloth from the printed plan.',
+  'cut.after': "Cut the real cloth, then save what's left.",
+  'cut.after.mine': "Cut the real cloth, then save what's left. It replaces this cloth in My cloth pieces.",
   'cut.print': 'Print or save the plan',
   'cut.go': 'Mark as cut',
   'cut.cutting': 'Cutting',
@@ -197,7 +190,6 @@ export const en = {
   // Header
   'top.home': 'Offcut, home screen',
   'top.home.short': 'Home',
-  'top.cloths': 'Choose the cloth',
   'top.pieces': 'My cloth pieces',
   'top.menu': 'Menu',
   'top.sound.on': 'Sound is on',
@@ -609,6 +601,30 @@ export const en = {
   'way.down': 'Upside down',
   'way.turned': 'Turned {n}°',
   'way.flipped': 'flipped',
+
+  // Tips and folds
+  'garment.big': '{n} more, too big for this cloth',
+  'way.more': 'Other ways',
+  'ticket.more': 'More options',
+  'tour.show': 'Show me how',
+  'tour.skip': 'Skip tips',
+  'tour.go': 'Next',
+  'tour.done': 'Got it',
+  'tour.home': 'Start here. Tap the one that matches you.',
+  'tour.cloth': 'Tap a cloth to use it.',
+  'tour.scan': 'Or measure your own cloth from a photo.',
+  'tour.width': 'Tap the width the shop told you.',
+  'tour.match': 'Tap a cloth. The best match comes first.',
+  'tour.garment': 'Tap what you want to make. A green tick means it fits.',
+  'tour.any': 'Tap what you want to make.',
+  'tour.size': 'Tap a size.',
+  'tour.place': 'Then press this to go on.',
+  'tour.piece': 'Drag a piece to move it.',
+  'tour.fit': 'Or let the app arrange them for you.',
+  'tour.ticket': 'See here what fits, or change the size.',
+  'tour.next': 'Happy with it? Press this.',
+  'tour.print': 'Print the plan. Cut your real cloth from it.',
+  'tour.mark': 'This only marks the cloth as cut in the app.',
 
   // If something breaks
   'oops.title': 'Something slipped off the table',

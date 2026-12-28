@@ -14,6 +14,8 @@ Each of these had more than one reasonable answer. The simple, safe one was chos
 | Sleeves are solved from the armhole | Independent formulas drifted apart by up to 33% between sizes. |
 | Patterns are labelled as drafts everywhere | No tailor has sewn them yet, and cloth costs money. |
 | The home screen opens first, for everyone | New users see three plain choices. The page that explains Offcut is one tap away, at `#about`. |
+| Tips point, but never block | People learn by doing. Using the thing pointed at moves to the next tip, and Skip tips turns them all off. |
+| One way out in sight, the rest behind a fold | Four equal buttons made people stop and read. Nothing was removed. |
 | Tapping a garment never adds it | People tap to look. Only "Place on cloth" changes the cloth. |
 | Garments that don't fit are left out of a cut | Cutting half a garment by accident wastes cloth. A tick box allows it on purpose. |
 | Fit checks run in a background worker | Trying every garment in every size takes a few seconds, and the page must stay quick. |

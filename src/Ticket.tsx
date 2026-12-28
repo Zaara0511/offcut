@@ -185,41 +185,44 @@ export default function Ticket(props: Props) {
       <button className="alt add" disabled={!plan} onClick={props.onAdd}>
         {t(orders.length ? 'layout.add' : 'layout.first')}
       </button>
-      <label className="facing">
-        <input
-          type="checkbox"
-          checked={!!board.oneWay}
-          disabled={!plan}
-          onChange={e => props.onFacing(e.target.checked)}
-        />
-        {t('ticket.oneway')}
-      </label>
       {upside > 0 && <p className="warn">{tn('ticket.upside', upside)}</p>}
       {offGrain > 0 && <p className="warn">{tn('ticket.grain', offGrain)}</p>}
-      {orders.length > 0 && (
-        <button className="alt print" disabled={!plan} onClick={props.onPrint}>
-          {t('print.title')}
-        </button>
-      )}
-      {orders.length > 0 && plan && (
-        <button className="clear" onClick={props.onClear}>
-          {t('garment.clear')}
-        </button>
-      )}
-      <p className="draftnote">{t('draft')}</p>
-      {mine &&
-        plan &&
-        (sure ? (
-          <div className="sure">
-            <span>{t('sure.del')}</span>
-            <button onClick={props.onDelete}>{t('delete')}</button>
-            <button onClick={() => setSure(false)}>{t('keep')}</button>
-          </div>
-        ) : (
-          <button className="clear" onClick={() => setSure(true)}>
-            {t('pieces.del')}
+      <details className="byhand">
+        <summary>{t('ticket.more')}</summary>
+        <label className="facing">
+          <input
+            type="checkbox"
+            checked={!!board.oneWay}
+            disabled={!plan}
+            onChange={e => props.onFacing(e.target.checked)}
+          />
+          {t('ticket.oneway')}
+        </label>
+        {orders.length > 0 && (
+          <button className="alt print" disabled={!plan} onClick={props.onPrint}>
+            {t('print.title')}
           </button>
-        ))}
+        )}
+        {orders.length > 0 && plan && (
+          <button className="clear" onClick={props.onClear}>
+            {t('garment.clear')}
+          </button>
+        )}
+        <p className="draftnote">{t('draft')}</p>
+        {mine &&
+          plan &&
+          (sure ? (
+            <div className="sure">
+              <span>{t('sure.del')}</span>
+              <button onClick={props.onDelete}>{t('delete')}</button>
+              <button onClick={() => setSure(false)}>{t('keep')}</button>
+            </div>
+          ) : (
+            <button className="clear" onClick={() => setSure(true)}>
+              {t('pieces.del')}
+            </button>
+          ))}
+      </details>
     </Sheet>
   )
 }
@@ -242,7 +245,37 @@ function TooBig({
   onGrab: Props['onGrab']
   onPlace: Props['onPlace']
 }) {
-  const { orders } = board
+  const { orders } = board,
+    loose = (
+      <div className="waits">
+        {off.map(p => (
+          <button
+            key={p.id}
+            disabled={!plan}
+            onPointerDown={e => onGrab(e, p)}
+            // Taps and drags are handled by the table. This is for the keyboard.
+            onClick={e => {
+              if (e.detail === 0) onPlace(p)
+            }}
+          >
+            <svg
+              viewBox={(() => {
+                const b = bounds(partOf(p, orders).poly),
+                  k = Math.max(b.x1, b.y1) + 3
+                return `${-k} ${-k} ${k * 2} ${k * 2}`
+              })()}
+            >
+              <path
+                className="paper"
+                d={toPath(partOf(p, orders).poly)}
+                transform={p.flip ? 'scale(-1 1)' : undefined}
+              />
+            </svg>
+            {pieceName(p, orders)}
+          </button>
+        ))}
+      </div>
+    )
   return (
     <div className="toobig">
       {trouble.fits === undefined ? (
@@ -259,44 +292,22 @@ function TooBig({
           <p className="warn">
             <Cross /> {t('fit.big')}
           </p>
-          <WaysOut {...trouble} roll={roll} />
-          <button className="alt" disabled={!plan} onClick={trouble.onRemove}>
-            {t('way.remove')}
-          </button>
+          <WaysOut {...trouble} roll={roll}>
+            <button className="alt" disabled={!plan} onClick={trouble.onRemove}>
+              {t('way.remove')}
+            </button>
+            <p>{t('ticket.byhand.how')}</p>
+            {loose}
+          </WaysOut>
         </>
       )}
-      <details className="byhand">
-        <summary>{t('ticket.byhand')}</summary>
-        <p>{t('ticket.byhand.how')}</p>
-        <div className="waits">
-          {off.map(p => (
-            <button
-              key={p.id}
-              disabled={!plan}
-              onPointerDown={e => onGrab(e, p)}
-              // Taps and drags are handled by the table. This is for the keyboard.
-              onClick={e => {
-                if (e.detail === 0) onPlace(p)
-              }}
-            >
-              <svg
-                viewBox={(() => {
-                  const b = bounds(partOf(p, orders).poly),
-                    k = Math.max(b.x1, b.y1) + 3
-                  return `${-k} ${-k} ${k * 2} ${k * 2}`
-                })()}
-              >
-                <path
-                  className="paper"
-                  d={toPath(partOf(p, orders).poly)}
-                  transform={p.flip ? 'scale(-1 1)' : undefined}
-                />
-              </svg>
-              {pieceName(p, orders)}
-            </button>
-          ))}
-        </div>
-      </details>
+      {trouble.fits && (
+        <details className="byhand">
+          <summary>{t('ticket.byhand')}</summary>
+          <p>{t('ticket.byhand.how')}</p>
+          {loose}
+        </details>
+      )}
     </div>
   )
 }

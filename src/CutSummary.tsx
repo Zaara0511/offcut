@@ -17,7 +17,6 @@ type Props = {
   /** What the cut will use. */
   used: number
   metres: number
-  count: number
   mine: boolean
   onPrint: () => void
   onUncut: () => void
@@ -33,7 +32,6 @@ export function CutSummary({
   onAlso,
   used,
   metres,
-  count,
   mine,
   onPrint,
   onUncut,
@@ -62,8 +60,8 @@ export function CutSummary({
           </ul>
           <p>
             {cloth.roll
-              ? t('cut.metres', { m: metres.toFixed(2), n: count })
-              : t('cut.used', { p: used, cloth: clothName(cloth), n: count })}
+              ? t('cut.metres', { m: metres.toFixed(2) })
+              : t('cut.used', { p: used, cloth: clothName(cloth) })}
           </p>
         </>
       ) : (
@@ -91,7 +89,7 @@ export function CutSummary({
         </section>
       )}
       <p className="explain">{t(done ? (mine ? 'cut.after.mine' : 'cut.after') : 'cut.explain')}</p>
-      <button className="alt" disabled={stage === 'cutting'} onClick={onPrint}>
+      <button className="alt" data-tour="print" disabled={stage === 'cutting'} onClick={onPrint}>
         {t('cut.print')}
       </button>
       {done && (

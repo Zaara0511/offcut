@@ -62,6 +62,7 @@ Then put your name and the repository address in `src/about.ts`, and a footer ap
 | `Home`, `ClothStep`, `Drawer`, `Ticket`, `CutSummary` | What each step shows |
 | `TopBar`, `Menu`, `Sheet`, `PieceTools`, `PieceView`, `toast`, `Ask` | Shared parts of the screen |
 | `fits`, `useFits`, `jobs` | Which garments fit, worked out in the background |
+| `tips`, `Tour` | The first-visit tips: what they point at, and what they say |
 | `cut` | Remembers a cut until its leftover is saved, even after a reload |
 | `ruler`, `label` | The marks on the tape, and where a piece's name is written |
 | `i18n/en`, `i18n/hi`, `words`, `units`, `settings`, `Listen` | Language, units and reading aloud |

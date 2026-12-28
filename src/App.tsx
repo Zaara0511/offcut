@@ -32,6 +32,8 @@ import { Menu } from './Menu'
 import { ruler } from './ruler'
 import { PieceTools } from './PieceTools'
 import Ticket, { Trouble } from './Ticket'
+import { Tour } from './Tour'
+import { Screen } from './tips'
 import TopBar from './TopBar'
 import { clothName, garmentName, list, missing, nameOf, pieceName, sizeWord } from './words'
 import { useSettings } from './settings'
@@ -844,7 +846,9 @@ export default function App() {
     if (id === 'roll') go('cloth')
     else {
       go(boards[id]?.orders.length ? 'layout' : 'garment')
-      setSay(t('say.cloth', { name }))
+      // The cloth itself is in view, so this is only read out.
+      setSay('')
+      announce(t('say.cloth', { name }), true)
     }
   }
   const addMore = () => {
@@ -1056,10 +1060,8 @@ export default function App() {
   const screen = () => {
     const top = (
       <TopBar
-        cloths={lib.cloths}
-        current={place === 'cloth' && flow === 'scrap' && cloth.roll ? '' : cloth.id}
         busy={stage === 'cutting'}
-        onPick={(id, name) => leave(() => goTo(id, name))}
+        onNew={() => leave(() => goTo('roll', ''))}
         onStash={openPieces}
         onScan={() => leave(() => go('scan'))}
         onPattern={() => leave(() => go('pattern'))}
@@ -1164,11 +1166,15 @@ export default function App() {
             ) : (
               <>
                 {own && (
-                  <button className="alt" onClick={() => go('scan')}>
+                  <button className="alt" data-tour="scan" onClick={() => go('scan')}>
                     {t('cloth.scan.another')}
                   </button>
                 )}
-                <button className="go" onClick={() => (own ? goTo(cloth.id, clothName(cloth)) : go('scan'))}>
+                <button
+                  className="go"
+                  data-tour={own ? undefined : 'scan'}
+                  onClick={() => (own ? goTo(cloth.id, clothName(cloth)) : go('scan'))}
+                >
                   {own ? t('cloth.use', { name: clothName(cloth) }) : t('cloth.scan')}
                 </button>
               </>
@@ -1268,7 +1274,6 @@ export default function App() {
             onAlso={(id, on) => setAlso(on ? [...also, id] : also.filter(q => q !== id))}
             used={cutUsed}
             metres={cutMetres}
-            count={toCut.length}
             mine={lib.scraps.some(s => s.id === cloth.id)}
             onPrint={() => go('print')}
             onUncut={uncut}
@@ -1287,11 +1292,11 @@ export default function App() {
             )
           ) : step === 'size' && draft ? (
             flow === 'order' ? (
-              <button className="go" onClick={() => go('cloth')}>
+              <button className="go" data-tour="place" onClick={() => go('cloth')}>
                 {t('size.find')}
               </button>
             ) : result === undefined || result?.whole ? (
-              <button className="go" disabled={!result} onClick={placeDraft}>
+              <button className="go" data-tour="place" disabled={!result} onClick={placeDraft}>
                 {t(orders.some(o => o.id === draft.order.id) ? 'size.update' : 'size.place')}
               </button>
             ) : ways.smaller ? (
@@ -1333,9 +1338,27 @@ export default function App() {
       </div>
     )
   }
+  /** Which set of first-visit tips belongs to what is on screen now. */
+  const tips: Screen | null =
+    place === 'home'
+      ? 'home'
+      : step === 'cloth'
+        ? flow === 'order'
+          ? 'match'
+          : flow === 'new'
+            ? 'width'
+            : 'cloth'
+        : step === 'garment'
+          ? flow === 'order' || cloth.roll
+            ? 'any'
+            : 'garment'
+          : step === 'cut' && stage === 'cut'
+            ? null
+            : step
   return (
     <>
       {screen()}
+      {tips && !ask && <Tour key={tips} screen={tips} />}
       {ask && (
         <AskSave
           onSave={() => {

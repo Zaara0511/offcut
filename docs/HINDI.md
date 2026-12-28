@@ -1,6 +1,6 @@
 # Hindi words to check
 
-These 600 strings were written by Claude and **have not been checked by a native-speaking tailor**. Please ask one to read them, ideally while using the app in Hindi.
+These 607 strings were written by Claude and **have not been checked by a native-speaking tailor**. Please ask one to read them, ideally while using the app in Hindi.
 
 To correct one, edit it in `src/i18n/hi.ts` (search for the Hindi text). Keep anything in {curly brackets} exactly as it is: the app fills in a name or number there. `npm test` checks that nothing is missing.
 
@@ -79,7 +79,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | English | Hindi |
 |---|---|
 | Which cloth will you use? | कौन सा कपड़ा इस्तेमाल करेंगे? |
-| Take a photo of your cloth to measure it, or tap one below. | कपड़े की फ़ोटो लेकर नापें, या नीचे से कोई कपड़ा चुनें। |
+| Take a photo, or tap one below. | फ़ोटो लें, या नीचे से कोई कपड़ा चुनें। |
 | My cloth pieces | मेरे बचे टुकड़े |
 | No cloth with you? Try a sample | अभी कपड़ा पास नहीं है? नमूना आज़माएँ |
 | Scan my cloth | कपड़े की फ़ोटो से नाप लें |
@@ -92,8 +92,6 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | English | Hindi |
 |---|---|
 | What will you make? | आप क्या बनाएँगे? |
-| Tap a garment. The ones that fit your cloth come first. | जो बनाना है उस पर टैप करें। जो इस कपड़े में आ जाएँगे, वे सबसे पहले हैं। |
-| Tap a garment to choose its size. | जो बनाना है उस पर टैप करें, फिर नाप चुनें। |
 | Already on this cloth: | इस कपड़े पर पहले से: |
 | Clear the cloth | कपड़ा खाली करें |
 | Who is it for | किसके लिए है |
@@ -123,7 +121,6 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | English | Hindi |
 |---|---|
 | Size | नाप |
-| Choose a size. | साइज़ चुनें। |
 | Saved for customers | ग्राहकों की सेव की हुई नाप |
 | Delete {who} and all their saved sizes | {who} और उनकी सारी सेव की हुई नाप हटाएँ |
 | Next, we look for a cloth piece it fits on. | आगे हम ऐसा कपड़ा ढूँढेंगे जिसमें यह आ जाए। |
@@ -149,7 +146,6 @@ Trade words differ between regions, and these are the ones most likely to be wro
 |---|---|
 | Looking for a size that fits | छोटा साइज़ ढूँढ रहे हैं जो आ जाए |
 | Try a smaller size: {size} | छोटा साइज़ लें: {size} |
-| No smaller standard size fits. | कोई छोटा स्टैंडर्ड साइज़ भी नहीं आएगा। |
 | Find another cloth | दूसरा कपड़ा ढूँढें |
 | Choose wider cloth | ज़्यादा पने का कपड़ा चुनें |
 | Use new cloth | नया कपड़ा लें |
@@ -160,7 +156,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | English | Hindi |
 |---|---|
 | Which cloth will do? | कौन सा कपड़ा काम आएगा? |
-| We try every cloth piece you have. The one that wastes least comes first. | हम आपके हर कपड़े पर देखते हैं। जिसमें सबसे कम कपड़ा बेकार जाए, वह सबसे पहले है। |
+| The cloth that wastes least comes first. | जिसमें सबसे कम कपड़ा बेकार जाए, वह सबसे पहले है। |
 | Search my cloth pieces | मेरे बचे टुकड़ों में खोजें |
 | Use {name} | {name} इस्तेमाल करें |
 | Place what fits | जितना आए, उतना रखें |
@@ -209,7 +205,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | {n} piece is not on the cloth | {n} हिस्सा कपड़े पर नहीं है |
 | Put every piece back | सारे हिस्से वापस रखें |
 | Place pieces by hand | हिस्से हाथ से रखें |
-| Drag a piece onto the cloth, or tap it to put it in the middle. | हिस्से को खींचकर कपड़े पर लाएँ, या टैप करके बीच में रखें। |
+| Drag a piece onto the cloth, or tap it. | हिस्से को खींचकर कपड़े पर लाएँ, या उस पर टैप करें। |
 | Remove | हटाएँ |
 | Print and save | प्रिंट और सेव |
 
@@ -222,16 +218,16 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | {n} pieces | {n} हिस्से |
 | {n} piece | {n} हिस्सा |
 | {n} of {all} pieces | {all} में से {n} हिस्से |
-| {n} pieces, using {p}% of {cloth}. | {n} हिस्से, {cloth} का {p}% लगेगा। |
-| {n} pieces, using {m} m of new cloth. | {n} हिस्से, नया कपड़ा {m} मीटर लगेगा। |
-| No garment fits this cloth completely, so there is nothing to cut yet. Go back to change the size or the cloth. | इस कपड़े में कोई भी चीज़ पूरी नहीं आती, इसलिए अभी काटने के लिए कुछ नहीं है। वापस जाकर साइज़ या कपड़ा बदलें। |
+| Uses {p}% of {cloth}. | {cloth} का {p}% लगेगा। |
+| Uses {m} m of new cloth. | नया कपड़ा {m} मीटर लगेगा। |
+| Nothing fits this cloth yet. Go back and change the size or the cloth. | इस कपड़े में अभी कुछ पूरा नहीं आता। वापस जाकर साइज़ या कपड़ा बदलें। |
 | Will be left out | ये नहीं कटेंगे |
 | {name}: does not fit this cloth | {name}: इस कपड़े में पूरा नहीं आता |
 | Cut the {n} pieces that do fit anyway | जो {n} हिस्से आते हैं, उन्हें फिर भी काटें |
 | Cut the {n} piece that does fit anyway | जो {n} हिस्सा आता है, उसे फिर भी काटें |
-| This only marks the cloth as cut in the app. Cut your real cloth from the printed plan or the full-size pattern. | इससे कपड़ा सिर्फ़ ऐप में कटा हुआ दिखेगा। असली कपड़ा प्रिंट किए हुए नक्शे या पूरे साइज़ के पैटर्न से काटें। |
-| Once you have cut the real cloth, save what's left. The leftovers go into My cloth pieces. | असली कपड़ा काटने के बाद, बचा हुआ कपड़ा सेव करें। वह "मेरे बचे टुकड़े" में आ जाएगा। |
-| Once you have cut the real cloth, save what's left. The leftovers replace this cloth in My cloth pieces. | असली कपड़ा काटने के बाद, बचा हुआ कपड़ा सेव करें। "मेरे बचे टुकड़े" में इस कपड़े की जगह बचा हुआ कपड़ा आ जाएगा। |
+| This only marks the cloth as cut in the app. Cut the real cloth from the printed plan. | इससे कपड़ा सिर्फ़ ऐप में कटा हुआ दिखेगा। असली कपड़ा प्रिंट किए हुए नक्शे से काटें। |
+| Cut the real cloth, then save what's left. | असली कपड़ा काटें, फिर बचा हुआ कपड़ा सेव करें। |
+| Cut the real cloth, then save what's left. It replaces this cloth in My cloth pieces. | असली कपड़ा काटें, फिर बचा हुआ कपड़ा सेव करें। "मेरे बचे टुकड़े" में वह इस कपड़े की जगह ले लेगा। |
 | Print or save the plan | नक्शा प्रिंट या सेव करें |
 | Mark as cut | कटा हुआ मार्क करें |
 | Cutting | कट रहा है |
@@ -243,7 +239,6 @@ Trade words differ between regions, and these are the ones most likely to be wro
 |---|---|
 | Offcut, home screen | Offcut, पहला पेज |
 | Home | पहला पेज |
-| Choose the cloth | कपड़ा चुनें |
 | My cloth pieces | मेरे बचे टुकड़े |
 | Menu | मेन्यू |
 | Sound is on | आवाज़ चालू है |
@@ -710,3 +705,29 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | What's in your scrap pile? | आपके पास कौन सा कपड़ा बचा है? |
 | Made by {name} | {name} ने बनाया |
 | See the code | कोड देखें |
+
+## Tips and folds
+| English | Hindi |
+|---|---|
+| {n} more, too big for this cloth | {n} और, इस कपड़े के लिए बड़े |
+| Other ways | और तरीके |
+| More options | और विकल्प |
+| Show me how | कैसे करें, दिखाएँ |
+| Skip tips | रहने दें |
+| Next | आगे |
+| Got it | समझ गए |
+| Start here. Tap the one that matches you. | यहाँ से शुरू करें। जो आपके काम का हो, उस पर टैप करें। |
+| Tap a cloth to use it. | जो कपड़ा इस्तेमाल करना है, उस पर टैप करें। |
+| Or measure your own cloth from a photo. | या अपने कपड़े की फ़ोटो से नाप लें। |
+| Tap the width the shop told you. | दुकानदार ने जो पना बताया, उस पर टैप करें। |
+| Tap a cloth. The best match comes first. | किसी कपड़े पर टैप करें। सबसे सही कपड़ा सबसे पहले है। |
+| Tap what you want to make. A green tick means it fits. | जो बनाना है उस पर टैप करें। हरा निशान मतलब आ जाएगा। |
+| Tap what you want to make. | जो बनाना है उस पर टैप करें। |
+| Tap a size. | साइज़ पर टैप करें। |
+| Then press this to go on. | फिर आगे जाने के लिए इसे दबाएँ। |
+| Drag a piece to move it. | हिस्से को खींचकर खिसकाएँ। |
+| Or let the app arrange them for you. | या ऐप को अपने आप बिछाने दें। |
+| See here what fits, or change the size. | यहाँ देखें क्या आ गया, या साइज़ बदलें। |
+| Happy with it? Press this. | सब ठीक है? तो इसे दबाएँ। |
+| Print the plan. Cut your real cloth from it. | नक्शा प्रिंट करें। असली कपड़ा उसी से काटें। |
+| This only marks the cloth as cut in the app. | इससे कपड़ा सिर्फ़ ऐप में कटा हुआ दिखेगा। |
