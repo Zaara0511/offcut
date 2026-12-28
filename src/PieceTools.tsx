@@ -6,12 +6,14 @@ type Props = {
   svg: RefObject<SVGSVGElement | null>
   /** The outline of the chosen piece, on the cloth. */
   world: Pt[]
+  /** What the piece is called. Small pieces have no room for it on the cloth. */
+  name: string
   onTurn: (by: number) => void
   onFlip: () => void
   onRemove: () => void
 }
 /** Turn, Flip and Remove, floating beside the chosen piece. */
-export function PieceTools({ svg, world, onTurn, onFlip, onRemove }: Props) {
+export function PieceTools({ svg, world, name, onTurn, onFlip, onRemove }: Props) {
   const box = useRef<HTMLDivElement>(null),
     [at, setAt] = useState<{ x: number; y: number } | null>(null)
   useLayoutEffect(() => {
@@ -38,7 +40,7 @@ export function PieceTools({ svg, world, onTurn, onFlip, onRemove }: Props) {
     const ro = new ResizeObserver(place)
     if (svg.current) ro.observe(svg.current)
     return () => ro.disconnect()
-  }, [world])
+  }, [world, name])
   return (
     <div
       ref={box}
@@ -47,11 +49,12 @@ export function PieceTools({ svg, world, onTurn, onFlip, onRemove }: Props) {
       aria-label={t('tools.piece')}
       style={at ? { transform: `translate(${at.x}px, ${at.y}px)` } : { visibility: 'hidden' }}
     >
-      <button onClick={() => onTurn(-15)} aria-label={t('tools.left')} title={t('tools.left')}>
-        <Arc /> <span>{t('tools.turn')}</span>
+      <b>{name}</b>
+      <button onClick={() => onTurn(-15)}>
+        <Arc /> <span>{t('tools.left')}</span>
       </button>
-      <button onClick={() => onTurn(15)} aria-label={t('tools.right')} title={t('tools.right')}>
-        <Arc right /> <span>{t('tools.turn')}</span>
+      <button onClick={() => onTurn(15)}>
+        <Arc right /> <span>{t('tools.right')}</span>
       </button>
       <button onClick={onFlip}>
         <svg viewBox="0 0 24 24" aria-hidden="true">

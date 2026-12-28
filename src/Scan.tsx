@@ -953,7 +953,7 @@ export default function Scan({ kind, patterns, busyIds, onCancel, onScrap, onPat
             aria-hidden="true"
           />
         )}
-        <p className="say" role={busy ? 'status' : undefined}>
+        <p className={busy ? 'say' : 'say told'} role={busy ? 'status' : undefined}>
           {busy ? (
             <span className="stitching">
               <svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">

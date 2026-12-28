@@ -112,6 +112,7 @@ export const en = {
   'way.other': 'Find another cloth',
   'way.wider': 'Choose wider cloth',
   'way.new': 'Use new cloth',
+  'way.garment': 'Choose a garment that fits',
   'way.anyway': 'Place only the pieces that fit',
 
   // Matching an order to a cloth
@@ -148,7 +149,6 @@ export const en = {
   'tools.more': 'More',
   'tools.half': 'Half turn',
   'tools.half.how': 'Tap a piece on the cloth first.',
-  'tools.turn': 'Turn',
   'tools.left': 'Turn left',
   'tools.right': 'Turn right',
   'tools.flip': 'Flip',
@@ -540,7 +540,7 @@ export const en = {
     'Includes 1 page of instructions. Each different piece is printed once, marked with how many to cut.',
   'print.folds': 'Print even pieces as halves on a fold, to save paper',
   'print.100': 'Print at 100%, not "Fit to page".',
-  'print.square': 'Then measure the 5 cm square on the first page before cutting.',
+  'print.square': 'Then measure the {n} square on the first page before cutting.',
   'print.plan.how':
     'No big printing needed. It shows the layout, with how far each piece sits from the edges, so you can chalk it straight onto the cloth.',
   'print.plan.fine': '{n} pieces, on {p} A4 pages. The full table is in the file.',
@@ -583,7 +583,7 @@ export const en = {
   'pdf.intro': 'Full-size pattern, {n} A4 pages after this one. Draft pattern: test on spare cloth first.',
   'pdf.intro_one': 'Full-size pattern, {n} A4 page after this one. Draft pattern: test on spare cloth first.',
   'pdf.step1': 'Print at 100% or "Actual size". Turn off "Fit to page".',
-  'pdf.step2': 'Measure the square below. It must be exactly 5 cm each side. If not, change the print setting.',
+  'pdf.step2': 'Measure the square below. It must be exactly {n} each side. If not, change the print setting.',
   'pdf.step3':
     'Trim each page along its right and bottom grey lines. Overlap onto the next page until the diamonds meet.',
   'pdf.step4': 'Tape the pages together using the map, then cut along the thick black lines.',

@@ -6,7 +6,7 @@ import { outline, shapes, toBuy } from './layout'
 import { Bed, Item, nester } from './nest'
 import { t, tn } from './i18n'
 import { Ink, Pdf, Raster } from './pdf'
-import { long, rollWidth, size2 } from './units'
+import { checkSize, long, rollWidth, size2 } from './units'
 import { clothName, nameOf, partName, pieceName, sizeWord } from './words'
 
 /** The part of each A4 page that carries pattern. The rest is margin that every printer can manage. */
@@ -213,32 +213,33 @@ export function patternPdf(book: Book, title: string, raster?: Raster) {
   d.text('Offcut', 1.5, 2.9, 1.3, { bold: true, ink: PINK })
   d.text(title, 1.5, 4, 0.6, { bold: true })
   d.text(tn('pdf.intro', total), 1.5, 4.75, 0.38)
-  const steps = ([1, 2, 3, 4, 5] as const).map(i => t(`pdf.step${i}`))
+  const real = checkSize()
+  const steps = ([1, 2, 3, 4, 5] as const).map(i => t(`pdf.step${i}`, { n: long(real.square, 0) }))
   steps.forEach((line, i) => {
     d.text(`${i + 1}.`, 1.5, 6.1 + i * 0.72, 0.38, { bold: true })
     d.text(line, 2.2, 6.1 + i * 0.72, 0.38)
   })
-  d.box(1.5, 10.3, 5, 5, { line: INK, width: 0.05 })
-  d.text(`5 ${t('unit.cm')}`, 4, 13, 0.6, { align: 'middle', bold: true })
-  d.text(t('pdf.square'), 4, 13.6, 0.34, { align: 'middle' })
+  d.box(1.5, 10.3, real.square, real.square, { line: INK, width: 0.05 })
+  d.text(long(real.square, 0), 1.5 + real.square / 2, 13, 0.6, { align: 'middle', bold: true })
+  d.text(t('pdf.square'), 1.5 + real.square / 2, 13.6, 0.34, { align: 'middle' })
   d.path(
     [
       [8, 11],
-      [18, 11],
+      [8 + real.line, 11],
     ],
     { line: INK, width: 0.04 },
     true,
   )
-  for (let i = 0; i <= 10; i++)
+  for (let i = 0; i <= real.marks; i++)
     d.path(
       [
-        [8 + i, 11],
-        [8 + i, 11 + (i % 5 ? 0.25 : 0.5)],
+        [8 + (i * real.line) / real.marks, 11],
+        [8 + (i * real.line) / real.marks, 11 + (i % (real.marks / 2) ? 0.25 : 0.5)],
       ],
       { line: INK, width: 0.04 },
       true,
     )
-  d.text(`10 ${t('unit.cm')}`, 13, 12, 0.4, { align: 'middle' })
+  d.text(long(real.line, 0), 8 + real.line / 2, 12, 0.4, { align: 'middle' })
   d.text(t('pdf.lines'), 8, 13.4, 0.36)
   d.text(t('pdf.arrow'), 8, 14, 0.36)
   const s = Math.min(18 / (book.cols * TILE.w), 11.4 / (book.rows * TILE.h)),

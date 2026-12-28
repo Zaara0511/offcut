@@ -151,6 +151,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | Find another cloth | दूसरा कपड़ा ढूँढें |
 | Choose wider cloth | ज़्यादा पने का कपड़ा चुनें |
 | Use new cloth | नया कपड़ा लें |
+| Choose a garment that fits | ऐसा कपड़ा चुनें जो आ जाए |
 | Place only the pieces that fit | जितने हिस्से आएँ, उतने रखें |
 
 ## Matching an order to a cloth
@@ -191,7 +192,6 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | More | और |
 | Half turn | उल्टा घुमाएँ |
 | Tap a piece on the cloth first. | पहले कपड़े पर किसी हिस्से पर टैप करें। |
-| Turn | घुमाएँ |
 | Turn left | बाएँ घुमाएँ |
 | Turn right | दाएँ घुमाएँ |
 | Flip | पलटें |
@@ -585,7 +585,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | Includes 1 page of instructions. Each different piece is printed once, marked with how many to cut. | इसमें 1 पेज निर्देश का है। हर अलग हिस्सा एक बार छपता है, और उस पर लिखा होता है कि कितने काटने हैं। |
 | Print even pieces as halves on a fold, to save paper | काग़ज़ बचाने के लिए बराबर हिस्सों को आधा, तह पर छापें |
 | Print at 100%, not "Fit to page". | 100% पर प्रिंट करें, "Fit to page" पर नहीं। |
-| Then measure the 5 cm square on the first page before cutting. | फिर काटने से पहले, पहले पेज का 5 सेमी का चौकोर नाप लें। |
+| Then measure the {n} square on the first page before cutting. | फिर काटने से पहले, पहले पेज का {n} का चौकोर नाप लें। |
 | No big printing needed. It shows the layout, with how far each piece sits from the edges, so you can chalk it straight onto the cloth. | बड़ा प्रिंट नहीं चाहिए। इसमें दिखता है कि हर हिस्सा किनारे से कितनी दूर है, ताकि आप सीधे कपड़े पर चॉक से निशान लगा सकें। |
 | {n} pieces, on {p} A4 pages. The full table is in the file. | {n} हिस्से, {p} A4 पेज पर। पूरी सूची फ़ाइल में है। |
 | No. | नं. |
@@ -629,7 +629,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | Full-size pattern, {n} A4 pages after this one. Draft pattern: test on spare cloth first. | पूरे साइज़ का पैटर्न, इसके बाद {n} A4 पेज। कच्चा पैटर्न है: पहले बेकार कपड़े पर आज़माएँ। |
 | Full-size pattern, {n} A4 page after this one. Draft pattern: test on spare cloth first. | पूरे साइज़ का पैटर्न, इसके बाद {n} A4 पेज। कच्चा पैटर्न है: पहले बेकार कपड़े पर आज़माएँ। |
 | Print at 100% or "Actual size". Turn off "Fit to page". | 100% या "Actual size" पर प्रिंट करें। "Fit to page" बंद रखें। |
-| Measure the square below. It must be exactly 5 cm each side. If not, change the print setting. | नीचे का चौकोर नापें। हर तरफ़ ठीक 5 सेमी होना चाहिए। न हो तो प्रिंट की सेटिंग बदलें। |
+| Measure the square below. It must be exactly {n} each side. If not, change the print setting. | नीचे का चौकोर नापें। हर तरफ़ ठीक {n} होना चाहिए। न हो तो प्रिंट की सेटिंग बदलें। |
 | Trim each page along its right and bottom grey lines. Overlap onto the next page until the diamonds meet. | हर पेज को दाईं और नीचे की स्लेटी लाइन पर काटें। अगले पेज पर ऐसे रखें कि चौकोर निशान मिल जाएँ। |
 | Tape the pages together using the map, then cut along the thick black lines. | नीचे के नक्शे से पेज टेप से जोड़ें, फिर मोटी काली लाइन पर काटें। |
 | Pieces with a pink FOLD line are halves: place that line on folded cloth, or trace, flip and trace again. | गुलाबी तह वाली लाइन के हिस्से आधे हैं: वह लाइन मुड़े कपड़े की तह पर रखें, या एक बार बनाकर पलटें और फिर बनाएँ। |

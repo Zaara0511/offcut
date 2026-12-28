@@ -207,7 +207,10 @@ type SheetProps = {
   onSize: (m: Measures, size: string, who?: string) => void
   onKeep: (who: string) => void
   onForget: (who: string) => void
+  /** Whether at least one piece fits. When none does, there is nothing to place. */
+  some: boolean
   onAnyway: () => void
+  onGarment: () => void
   onRemove: () => void
 }
 /** The Size step: standard sizes first, exact measurements for those who want them. */
@@ -223,7 +226,9 @@ export function SizeSheet({
   onSize,
   onKeep,
   onForget,
+  some,
   onAnyway,
+  onGarment,
   onRemove,
 }: SheetProps) {
   const { unit } = useSettings()
@@ -292,8 +297,8 @@ export function SizeSheet({
       {cloth && result !== undefined && !result?.whole && (
         <div className="waysout">
           <WaysOut {...ways} roll={cloth.roll} />
-          <button className="alt" onClick={onAnyway}>
-            {t('way.anyway')}
+          <button className="alt" onClick={some ? onAnyway : onGarment}>
+            {t(some ? 'way.anyway' : 'way.garment')}
           </button>
         </div>
       )}

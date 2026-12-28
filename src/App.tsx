@@ -26,8 +26,10 @@ import { MyScrap, SAMPLES, useLibrary } from './library'
 import { Layout, nester, simpleRows } from './nest'
 import { PieceView } from './PieceView'
 import { CutSummary } from './CutSummary'
+import { readCut, writeCut } from './cut'
 import { wholeIds } from './jobs'
 import { Menu } from './Menu'
+import { ruler } from './ruler'
 import { PieceTools } from './PieceTools'
 import Ticket, { Trouble } from './Ticket'
 import TopBar from './TopBar'
@@ -96,7 +98,9 @@ export default function App() {
   const [sel, setSel] = useState<string | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [settle, setSettle] = useState<{ id: string; dx: number; dy: number } | null>(null)
-  const [stage, setStage] = useState<'plan' | 'thinking' | 'cutting' | 'cut'>('plan')
+  /** A cut whose leftover wasn't saved before the page was closed or reloaded. */
+  const [kept] = useState(() => readCut(board, cloth))
+  const [stage, setStage] = useState<'plan' | 'thinking' | 'cutting' | 'cut'>(kept ? 'cut' : 'plan')
   /** The best layout so far while the engine is searching, and how many it has tried. */
   const [live, setLive] = useState<Piece[] | null>(null),
     [tries, setTries] = useState(0)
@@ -243,11 +247,23 @@ export default function App() {
     : Math.round((goodArea / cloth.area) * 100)
   // ---- What the Cut step will cut: whole garments, and unfinished ones only when asked ----
   const whole = useMemo(() => wholeIds(orders, pieces, cloth), [orders, pieces, cloth]),
-    [also, setAlso] = useState<string[]>([]),
+    [also, setAlso] = useState<string[]>(kept?.also ?? []),
     toCut = good.filter(s => whole.has(s.piece.order) || also.includes(s.piece.order)),
     cutArea = toCut.reduce((n, s) => n + partOf(s.piece, seen.orders).area, 0),
     cutMetres = cloth.roll ? toBuy(toCut, cloth) : 0,
     cutUsed = Math.round((cutArea / (cloth.roll ? Math.max(1, cutMetres * 100 * clothW) : cloth.area)) * 100)
+  // Remembered from the first snip until the leftover is saved or the cut is undone.
+  useEffect(() => {
+    writeCut(
+      stage === 'cut' || stage === 'cutting' ? { cloth: cloth.id, also, pieces: toCut.map(s => s.piece.id) } : null,
+    )
+  }, [stage])
+  // After a reload, the unsaved cut is what to go on with, whichever screen the address names.
+  useLayoutEffect(() => {
+    if (!kept) return
+    base.current = 'cut'
+    if (place !== 'cut' && place !== 'print') go('cut')
+  }, [])
   const offGrain = good.filter(s => !onGrain(s.piece, cloth, partOf(s.piece, seen.orders).anyWay)).length,
     upside = good.filter(s => wrongWayUp(s.piece, cloth)).length
   // The yardstick: how much a tailor would use laying the same pieces in straight rows.
@@ -286,6 +302,16 @@ export default function App() {
   }, [cloth, clothW, pieces, orders, seen])
   const clothD = cloth.roll ? `M0 0H${view.edge}V${clothW}H0Z` : clothPath(cloth)
   const tapeY = cloth.roll ? clothW + 5 * view.u : view.h - 5 * view.u
+
+  /** How many screen pixels a centimetre of cloth takes, so writing on the cloth stays readable on phones. */
+  const [px, setPx] = useState(0)
+  const type = Math.max(2.05 * view.u, px && 12 / px)
+  /** The tape runs along the cloth: its whole width, or on new cloth as far as there is to cut. */
+  const tapeX = cloth.roll ? 0 : bounds(cloth.edge ?? cloth.poly).x0,
+    tapeLen = cloth.roll ? view.edge : bounds(cloth.edge ?? cloth.poly).x1 - tapeX,
+    tapeOut = cloth.roll ? cutMetres * 100 : tapeLen,
+    tapeType = Math.min(3 * view.u, Math.max(2 * view.u, px && 12 / px)),
+    marks = ruler(tapeLen, tapeType * 4.6)
 
   const save = useCallback(
     (next: Partial<Board>) => send({ type: 'board', board: { ...board, ...next } }),
@@ -338,7 +364,15 @@ export default function App() {
     play(whole ? 'paper' : 'wrong')
     go('layout')
   }
-  const placeDraft = () => draft && placeOn(cloth.id, draft.order, draft.on, result?.pieces)
+  /** What "Place only the pieces that fit" would place. Only worked out when the whole garment doesn't fit. */
+  const partly = useMemo(
+    () =>
+      !sizing || result === undefined || result?.whole
+        ? null
+        : (result?.pieces ?? arrange(piecesFor(sizing.order), [...rest.orders, sizing.order], cloth, fixed)),
+    [sizing?.order, result, rest, cloth, fixed],
+  )
+  const placeDraft = () => draft && placeOn(cloth.id, draft.order, draft.on, result?.pieces ?? partly ?? undefined)
   /** Looks through the saved cloth pieces for one this garment fits. */
   const findCloth = (o: Order, on: string | null) => {
     keepFlow({ flow: 'order', draft: { order: o, on } })
@@ -591,13 +625,25 @@ export default function App() {
       t.progress(1).kill()
     }
   }, [cloth.id, matUp])
-  // Printing takes the mat away. When it returns, a cloth that was cut must still look cut.
+  useLayoutEffect(() => {
+    if (!matUp || !svg.current) return
+    const read = () => {
+      const a = svg.current?.getScreenCTM()?.a
+      if (a) setPx(a)
+    }
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(svg.current)
+    return () => ro.disconnect()
+  }, [matUp, view])
+  // Printing or a reload takes the mat away. When it returns, a cloth that was cut must still look cut.
   useLayoutEffect(() => {
     if (!matUp || stage !== 'cut') return
     for (const { piece } of toCut) {
       gsap.set(svg.current!.querySelector(`[data-hole="${piece.id}"]`), { attr: { opacity: 1 } })
       gsap.set(svg.current!.querySelector(`[data-id="${piece.id}"]`), { x: 1.1 * view.u, y: -1.6 * view.u })
     }
+    gsap.set(tape.current, { attr: { width: tapeOut } })
   }, [matUp])
 
   // ---- The cut: scissors, then pieces lift, then the tape pulls out ----
@@ -655,7 +701,7 @@ export default function App() {
       tape.current,
       { attr: { width: 0 } },
       {
-        attr: { width: cloth.roll ? cutMetres * 100 : cutUsed * u },
+        attr: { width: tapeOut },
         duration: 0.9,
         ease: 'power2.out',
         onStart: () => play('tape'),
@@ -839,10 +885,6 @@ export default function App() {
         }
       : null
 
-  const tu = cloth.roll ? 1 : view.u,
-    every = cloth.roll ? 20 : 10,
-    tapeLen = cloth.roll ? view.edge : 100,
-    ticks = cloth.roll ? 5 : 2
   const mat = () => (
     <main>
       <svg
@@ -912,6 +954,7 @@ export default function App() {
             name={pieceName(p, seen.orders)}
             world={o}
             u={view.u}
+            type={type}
             grain={cloth.grain}
             status={status[p.id]}
             selected={sel === p.id && hands}
@@ -925,27 +968,27 @@ export default function App() {
         ))}
         <Scissors ref={blades} />
         <clipPath id="pull">
-          <rect ref={tape} x="0" y={tapeY} width="0" height={5 * view.u} />
+          <rect ref={tape} x={tapeX} y={tapeY} width="0" height={5 * view.u} />
         </clipPath>
         <g clipPath="url(#pull)">
-          <rect y={tapeY} width={tapeLen * tu} height={5 * view.u} fill="#ffd02e" />
-          {Array.from({ length: Math.ceil(tapeLen / ticks) }, (_, i) => (
+          <rect x={tapeX} y={tapeY} width={tapeLen} height={5 * view.u} fill="#ffd02e" />
+          {marks.ticks.map(m => (
             <path
-              key={i}
-              d={`M${i * ticks * tu} ${tapeY}v${(i * ticks) % every ? 1.2 * view.u : 2.4 * view.u}`}
+              key={m.at}
+              d={`M${tapeX + m.at} ${tapeY}v${(m.big ? 2.4 : 1.2) * view.u}`}
               stroke="#17231f"
               strokeWidth={0.25 * view.u}
             />
           ))}
-          {Array.from({ length: Math.floor(tapeLen / every) }, (_, i) => (
+          {marks.labels.map(m => (
             <text
-              key={i}
+              key={m.at}
               className="tapenum"
-              style={{ fontSize: `${2 * view.u}px` }}
-              x={(i + 1) * every * tu - 0.5 * view.u}
-              y={tapeY + 4.2 * view.u}
+              style={{ fontSize: `${tapeType}px` }}
+              x={tapeX + m.at - 0.5 * view.u}
+              y={tapeY + 4.4 * view.u}
             >
-              {(i + 1) * every}
+              {m.text}
             </text>
           ))}
         </g>
@@ -978,6 +1021,7 @@ export default function App() {
       {hands && chosen && !drag?.moved && (
         <PieceTools
           svg={svg}
+          name={pieceName(chosen, orders)}
           world={laid.find(s => s.piece.id === chosen.id)?.o ?? outline(chosen, orders)}
           onTurn={turn}
           onFlip={() => change(p => ({ ...p, flip: !p.flip }))}
@@ -994,7 +1038,7 @@ export default function App() {
           </span>
         </p>
       ) : (
-        <p className="say">{say}</p>
+        <p className="say told">{say}</p>
       )}
     </main>
   )
@@ -1181,7 +1225,9 @@ export default function App() {
                 forget(who)
                 setSay(t('say.forgot', { who }))
               }}
+              some={!!partly?.some(p => p.on)}
               onAnyway={placeDraft}
+              onGarment={() => goBackTo('garment')}
               onRemove={() => {
                 drop(draft.order)
                 go('layout')

@@ -22,6 +22,7 @@ Each of these had more than one reasonable answer. The simple, safe one was chos
 | Sound is off until asked for | Unexpected noise is rude. |
 | Fonts come from Google Fonts | Smaller page. Without a connection, the page falls back to plain fonts and still works. |
 | No offline app mode yet | A cached old version could hide fixes. The page already runs without a connection once open. |
+| The tape under a cut cloth measures its width | It used to show percent used, which read as centimetres. The percentage is in the summary. |
 | Nothing was published to GitHub or a host | Those are the owner's accounts. Everything needed is ready in this folder. |
 
 ## Bugs found by the final review, now fixed

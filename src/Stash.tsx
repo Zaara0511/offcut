@@ -9,7 +9,7 @@ import { COLOURS, Info, KINDS, Library, SAMPLES, nameColour, tidy, useLibrary } 
 import { tryOrder } from './recommend'
 import { prepareSaving, saveFile } from './save'
 import { Book } from './store'
-import { announce } from './toast'
+import { announce, hideToast } from './toast'
 import { t, tn } from './i18n'
 import { areaOfCloth, size2 } from './units'
 import { orderSize } from './sheets'
@@ -79,12 +79,7 @@ export default function Stash({
     [kind, setKind] = useState(''),
     [sort, setSort] = useState('new'),
     [pick, setPick] = useState<string | null>(null),
-    [sure, setSure] = useState(false),
-    [note, write] = useState(hello)
-  const setNote = (s: string) => {
-    write(s)
-    if (s) announce(s)
-  }
+    [sure, setSure] = useState(false)
   const [g, setG] = useState(wanted?.garment ?? 'jhabla'),
     [size, setSize] = useState(wanted ? '' : garment('jhabla').start),
     [results, setResults] = useState<Record<string, Result | null>>({}),
@@ -103,7 +98,7 @@ export default function Stash({
     head.current?.focus()
   }, [])
   useEffect(() => {
-    if (hello) setNote(hello)
+    if (hello) announce(hello)
   }, [hello])
   // Scraps saved before colours existed get one now.
   useEffect(() => {
@@ -205,7 +200,9 @@ export default function Stash({
   const chosen = lib.cloths.find(c => c.id === pick),
     info = chosen ? infoOf(chosen.id) : {},
     own = chosen && !(chosen.id in SAMPLES),
-    res = pick ? results[pick] : null
+    res = pick ? results[pick] : null,
+    /** At least one piece fits, so there is something to place. */
+    some = !!res && res.missing.length < res.pieces.length
   /** Lays the order out on the chosen cloth. */
   const take = () => {
     if (!res || !chosen) return
@@ -223,11 +220,11 @@ export default function Stash({
   const edit = (v: Info & { name?: string }) => {
     if (chosen)
       lib.editScrap(chosen.id, v).then(ok => {
-        if (!ok) setNote(t('say.space'))
+        if (!ok) announce(t('say.space'))
       })
   }
   const backup = async () =>
-    setNote(
+    announce(
       await saveFile(
         t('backup.file', { date: new Date().toLocaleDateString('en-CA') }),
         'json',
@@ -256,11 +253,11 @@ export default function Stash({
             }
           }
       if (n) writeBook({ ...book, ...people })
-      setNote(
+      announce(
         `${t('backup.done', { a: tn('pieces.n', r.scraps), b: tn('n.patterns', r.patterns), c: tn('n.customers', n) })}${(await r.kept) ? '' : ` ${t('say.space')}`}`,
       )
     } catch {
-      setNote(t('backup.bad'))
+      announce(t('backup.bad'))
     }
   }
   const total = lib.cloths.reduce((n, c) => n + c.area, 0),
@@ -319,7 +316,7 @@ export default function Stash({
               aria-pressed={mode === 'browse'}
               onClick={() => {
                 setMode('browse')
-                setNote('')
+                hideToast()
               }}
             >
               {t('pieces.all')}
@@ -328,7 +325,7 @@ export default function Stash({
               aria-pressed={mode === 'match'}
               onClick={() => {
                 setMode('match')
-                setNote('')
+                hideToast()
               }}
             >
               {t('pieces.match')}
@@ -438,7 +435,7 @@ export default function Stash({
                         : t('res.all', { n: res.pieces.length })}
                   </b>
                 </p>
-                {res && !left && !wanted && (
+                {some && res && !left && !wanted && (
                   <button className="go" onClick={take}>
                     {t(res.missing.length ? 'match.partly' : 'pieces.use')}
                   </button>
@@ -508,7 +505,7 @@ export default function Stash({
                     <span>{t(own ? 'sure.del' : 'sure.sample')}</span>
                     <button
                       onClick={() => {
-                        setNote(t('say.deleted', { name: clothName(chosen) }))
+                        announce(t('say.deleted', { name: clothName(chosen) }))
                         setPick(null)
                         setSure(false)
                         onRemove(chosen.id)
@@ -571,7 +568,9 @@ export default function Stash({
                   : shown.length
                     ? t('match.no', { name: garmentName(g) })
                     : t('match.nosearch')
-            : note || (shown.length ? '' : lib.cloths.length ? t('match.nosearch') : t('pieces.empty'))}
+            : shown.length
+              ? ''
+              : t(lib.cloths.length ? 'match.nosearch' : 'pieces.empty')}
         </p>
         <ul className="hang" ref={line}>
           {ordered.map(c => {
@@ -691,7 +690,7 @@ export default function Stash({
               <button className="alt" onClick={onScan}>
                 {t('cloth.scan')}
               </button>
-              {res ? (
+              {some ? (
                 <button className="go" onClick={take}>
                   {t('match.partly')}
                 </button>
@@ -702,10 +701,12 @@ export default function Stash({
               )}
             </>
           ) : (
-            <button className="go" disabled={!res || !!left} onClick={take}>
+            <button className="go" disabled={!some || !!left} onClick={take}>
               {!chosen || left
                 ? t(left ? 'match.checking' : 'match.tap')
-                : t(!res ? 'fit.big' : res.missing.length ? 'match.partly' : 'match.use', { name: clothName(chosen) })}
+                : t(!some || !res ? 'fit.big' : res.missing.length ? 'match.partly' : 'match.use', {
+                    name: clothName(chosen),
+                  })}
             </button>
           )}
         </Bar>

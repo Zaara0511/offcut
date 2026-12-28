@@ -3,10 +3,10 @@ import gsap from 'gsap'
 import { Fabrics } from './art'
 import { Board, Cloth, partOf } from './data'
 import { t, tn } from './i18n'
-import { inUnit, unitWord } from './units'
+import { checkSize, inUnit, long, unitWord } from './units'
 import { list } from './words'
 import { only, wholeIds } from './jobs'
-import { announce } from './toast'
+import { announce, hideToast } from './toast'
 import { Pt, bounds, innerPoint, toPath } from './geometry'
 import { shapes, toBuy } from './layout'
 import { clothPath } from './Stash'
@@ -43,13 +43,8 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
     laid = useMemo(() => shapes(pieces, orders), [pieces, orders])
   const [view, setView] = useState<View>('pattern'),
     [folds, setFolds] = useState(true),
-    [note, write] = useState(''),
     [busy, setBusy] = useState(false),
     [split, setSplit] = useState(50)
-  const setNote = (s: string) => {
-    write(s)
-    announce(s)
-  }
   const book = useMemo(() => makeBook(orders, folds), [folds, orders]),
     rows = useMemo(() => planRows(pieces, orders, cloth), [pieces, orders, cloth])
   const names = orders.map(orderName),
@@ -95,10 +90,10 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
 
   const save = async () => {
     setBusy(true)
-    setNote(t('print.preparing'))
+    announce(t('print.preparing'))
     try {
       const pdf = (b: Uint8Array<ArrayBuffer>) => new Blob([b], { type: 'application/pdf' })
-      setNote(
+      announce(
         view === 'pattern'
           ? await saveFile(t('file.pattern', { title }), 'pdf', pdf(patternPdf(book, title, raster)))
           : view === 'plan'
@@ -106,7 +101,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
             : await saveFile(t('file.after', { title }), 'png', await picture()),
       )
     } catch {
-      setNote(t('print.wrong'))
+      announce(t('print.wrong'))
     } finally {
       setBusy(false)
     }
@@ -212,7 +207,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
               aria-pressed={v === view}
               onClick={() => {
                 setView(v)
-                setNote('')
+                announce('')
               }}
             >
               {t(`print.${v}`)}
@@ -231,7 +226,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
                   if (e.target.checked) next.add(o.id)
                   else next.delete(o.id)
                   setTicked(next)
-                  write('')
+                  hideToast()
                 }}
               />
               <span>
@@ -255,7 +250,7 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
               {t('print.folds')}
             </label>
             <p className="fine">
-              <b>{t('print.100')}</b> {t('print.square')}
+              <b>{t('print.100')}</b> {t('print.square', { n: long(checkSize().square, 0) })}
             </p>
           </>
         )}
@@ -477,7 +472,6 @@ export default function Print({ board: full, cloth, cut, onClose }: Props) {
             <i style={{ left: `${split}%` }} aria-hidden="true" />
           </div>
         )}
-        <p className="say">{note}</p>
       </main>
     </div>
   )
