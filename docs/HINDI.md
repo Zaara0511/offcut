@@ -24,6 +24,8 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | Off the grain | ताने की सीध में नहीं | |
 | Seam allowance | सिलाई का मार्जिन | Or दाब? |
 | Fold | तह | |
+| My cloth pieces | मेरे बचे टुकड़े | Clear that this is the list of saved leftover cloth? |
+| Choose a garment that fits | ऐसी चीज़ चुनें जो इस कपड़े में बन जाए | Clear that चीज़ means a garment to sew? |
 
 ## General
 | English | Hindi |
@@ -56,7 +58,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | Find a cloth piece to make it from | इसके लिए सही कपड़ा ढूँढें |
 | I'm buying new cloth | मुझे नया कपड़ा खरीदना है |
 | See how many metres to buy | देखें कितने मीटर लगेगा |
-| My cloth pieces ({n}) | मेरे कपड़े ({n}) |
+| My cloth pieces ({n}) | मेरे बचे टुकड़े ({n}) |
 | What is Offcut? | Offcut क्या है? |
 
 ## Steps
@@ -78,7 +80,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 |---|---|
 | Which cloth will you use? | कौन सा कपड़ा इस्तेमाल करेंगे? |
 | Take a photo of your cloth to measure it, or tap one below. | कपड़े की फ़ोटो लेकर नापें, या नीचे से कोई कपड़ा चुनें। |
-| My cloth pieces | मेरे कपड़े |
+| My cloth pieces | मेरे बचे टुकड़े |
 | No cloth with you? Try a sample | अभी कपड़ा पास नहीं है? नमूना आज़माएँ |
 | Scan my cloth | कपड़े की फ़ोटो से नाप लें |
 | Scan another cloth | दूसरे कपड़े की फ़ोटो लें |
@@ -151,7 +153,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | Find another cloth | दूसरा कपड़ा ढूँढें |
 | Choose wider cloth | ज़्यादा पने का कपड़ा चुनें |
 | Use new cloth | नया कपड़ा लें |
-| Choose a garment that fits | ऐसा कपड़ा चुनें जो आ जाए |
+| Choose a garment that fits | ऐसी चीज़ चुनें जो इस कपड़े में बन जाए |
 | Place only the pieces that fit | जितने हिस्से आएँ, उतने रखें |
 
 ## Matching an order to a cloth
@@ -159,7 +161,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 |---|---|
 | Which cloth will do? | कौन सा कपड़ा काम आएगा? |
 | We try every cloth piece you have. The one that wastes least comes first. | हम आपके हर कपड़े पर देखते हैं। जिसमें सबसे कम कपड़ा बेकार जाए, वह सबसे पहले है। |
-| Search my cloth pieces | मेरे कपड़ों में खोजें |
+| Search my cloth pieces | मेरे बचे टुकड़ों में खोजें |
 | Use {name} | {name} इस्तेमाल करें |
 | Place what fits | जितना आए, उतना रखें |
 | None of your cloth pieces is big enough. Use new cloth, or go back and try a smaller size. | आपका कोई भी कपड़ा काफ़ी बड़ा नहीं है। नया कपड़ा लें, या वापस जाकर छोटा साइज़ चुनें। |
@@ -228,8 +230,8 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | Cut the {n} pieces that do fit anyway | जो {n} हिस्से आते हैं, उन्हें फिर भी काटें |
 | Cut the {n} piece that does fit anyway | जो {n} हिस्सा आता है, उसे फिर भी काटें |
 | This only marks the cloth as cut in the app. Cut your real cloth from the printed plan or the full-size pattern. | इससे कपड़ा सिर्फ़ ऐप में कटा हुआ दिखेगा। असली कपड़ा प्रिंट किए हुए नक्शे या पूरे साइज़ के पैटर्न से काटें। |
-| Once you have cut the real cloth, save what's left. The leftovers go into My cloth pieces. | असली कपड़ा काटने के बाद, बचा हुआ कपड़ा सेव करें। वह "मेरे कपड़े" में आ जाएगा। |
-| Once you have cut the real cloth, save what's left. The leftovers replace this cloth in My cloth pieces. | असली कपड़ा काटने के बाद, बचा हुआ कपड़ा सेव करें। "मेरे कपड़े" में इस कपड़े की जगह बचा हुआ कपड़ा आ जाएगा। |
+| Once you have cut the real cloth, save what's left. The leftovers go into My cloth pieces. | असली कपड़ा काटने के बाद, बचा हुआ कपड़ा सेव करें। वह "मेरे बचे टुकड़े" में आ जाएगा। |
+| Once you have cut the real cloth, save what's left. The leftovers replace this cloth in My cloth pieces. | असली कपड़ा काटने के बाद, बचा हुआ कपड़ा सेव करें। "मेरे बचे टुकड़े" में इस कपड़े की जगह बचा हुआ कपड़ा आ जाएगा। |
 | Print or save the plan | नक्शा प्रिंट या सेव करें |
 | Mark as cut | कटा हुआ मार्क करें |
 | Cutting | कट रहा है |
@@ -242,7 +244,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | Offcut, home screen | Offcut, पहला पेज |
 | Home | पहला पेज |
 | Choose the cloth | कपड़ा चुनें |
-| My cloth pieces | मेरे कपड़े |
+| My cloth pieces | मेरे बचे टुकड़े |
 | Menu | मेन्यू |
 | Sound is on | आवाज़ चालू है |
 | Sound is off | आवाज़ बंद है |
@@ -383,7 +385,7 @@ Trade words differ between regions, and these are the ones most likely to be wro
 | Nothing big enough was left to keep. | रखने लायक बड़ा टुकड़ा नहीं बचा। |
 | {name} is used up. | {name} पूरा लग गया। |
 | This browser is out of space, so this lasts only until you close the page. | इस ब्राउज़र में जगह नहीं बची, इसलिए पेज बंद करते ही यह मिट जाएगा। |
-| {name} is saved in My cloth pieces. | {name} "मेरे कपड़े" में सेव हो गया। |
+| {name} is saved in My cloth pieces. | {name} "मेरे बचे टुकड़े" में सेव हो गया। |
 | {name} saved. Find it under Mine. | {name} सेव हो गया। यह "मेरे" में मिलेगा। |
 | {name} is in place. | {name} सही जगह पर है। |
 | {name} hangs off the cloth. | {name} कपड़े से बाहर जा रहा है। |
